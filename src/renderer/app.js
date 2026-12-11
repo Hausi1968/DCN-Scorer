@@ -186,6 +186,9 @@ function showNewGame() {
     const pa = [a1.value.trim() || 'Spieler 1', ...(doubles.checked ? [a2.value.trim() || 'Partner 1'] : [])];
     const pb = [b1.value.trim() || 'Spieler 2', ...(doubles.checked ? [b2.value.trim() || 'Partner 2'] : [])];
     const config = cfg.read();
+    // Gewähltes Format bleibt Standard für das nächste Spiel, bis es geändert wird.
+    settings.game = { ...config };
+    saveSettings(settings);
     const bull = await askBull(pa.join(' / '), pb.join(' / '));
     if (bull === null) return;
     session = { id: newId('spiel'), kind: 'single', game: createGame({ sides: [{ players: pa }, { players: pb }], config, bullWinner: bull }) };
@@ -303,23 +306,15 @@ function finalSummary(board, game) {
   const st = computeStats(computeState(game), { shortLegDarts: settings.shortLegDarts }).sides;
   const [a, b] = board.sides;
   const score = game.config.setsBestOf > 1 ? `Sets ${a.sets} : ${b.sets}` : `Legs ${a.legsTotal} : ${b.legsTotal}`;
-  const rows = [
-    ['3-Dart-Average', (x) => formatStat('average', x.average)],
-    ['First-9-Average', (x) => formatStat('first9', x.first9)],
-    ['Darts gesamt', (x) => String(x.darts)],
-    ['180er', (x) => String(x.count180)],
-    ['140+', (x) => String(x.count140)],
-    ['100+', (x) => String(x.count100)],
-    ['Höchstes Finish', (x) => formatStat('highFinish', x.highFinish)],
-    ['Short Legs', (x) => String(x.shortLegs)],
-    ['Doppelquote', (x) => formatStat('checkoutRate', x.checkoutRate)],
-  ];
+  // Nur die Werte, die in den Einstellungen für das Board ausgewählt sind.
+  const rows = settings.boardStats.map((k) => [STAT_LABELS[k], (x) => formatStat(k, x[k])]);
   const hl = gameHighlights(game, hlOpts());
   return [
     h('div', { class: 'final-head' }, h('span', {}, 'Endstand'), h('b', {}, score), h('span', { class: 'win' }, `${board.sides[board.winner].name} gewinnt`)),
     h('table', { class: 'final-table' },
       h('tr', {}, h('th', {}, ''), h('th', {}, a.name), h('th', {}, b.name)),
       rows.map(([label, f]) => h('tr', {}, h('td', {}, label), h('td', {}, f(st[0])), h('td', {}, f(st[1]))))),
+
     highlightBlock('Bestleistungen', [hl.filter((x) => x.side === 0), hl.filter((x) => x.side === 1)], [a.name, b.name], false),
   ];
 }
