@@ -6,6 +6,7 @@ import { createStore } from './store.js';
 import { createRemoteServer, newPin, probe, nudgeLocalNetwork } from './remote.js';
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
+const icon = path.join(dir, '..', '..', 'assets', 'icon.png');
 const preload = path.join(dir, 'preload.cjs');
 const page = (name) => path.join(dir, '..', 'renderer', name);
 
@@ -21,6 +22,7 @@ function createMainWindow() {
     minHeight: 600,
     backgroundColor: '#F3F3F3',
     title: 'DCN-Scorer',
+    icon,
     autoHideMenuBar: true,
     webPreferences: { preload, contextIsolation: true, sandbox: true, nodeIntegration: false },
   });
@@ -46,6 +48,7 @@ function openSpectator() {
     fullscreen: Boolean(external),
     backgroundColor: '#F3F3F3',
     title: 'DCN-Scorer – Zuschauer',
+    icon,
     autoHideMenuBar: true,
     webPreferences: { preload, contextIsolation: true, sandbox: true, nodeIntegration: false },
   });
