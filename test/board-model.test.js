@@ -27,3 +27,13 @@ test('Formatbeschreibung', () => {
   assert.equal(describeFormat({ startScore: 501, doubleOut: true, doubleIn: false, legsBestOf: 5, setsBestOf: 1 }),
     '501 · Double-Out · Best of 5 Legs');
 });
+
+test('letzte Würfe: höchstens 4 je Seite, älteste zuerst', async () => {
+  const { createGame, addVisit } = await import('../src/core/x01.js');
+  const { buildBoard } = await import('../src/renderer/board-model.js');
+  let g = createGame({ sides: [{ players: ['A'] }, { players: ['B'] }], config: { startScore: 501, legsBestOf: 1 }, bullWinner: 0 });
+  for (const s of [60, 41, 100, 45, 26, 85, 140, 22, 81, 60]) g = addVisit(g, { score: s });
+  const b = buildBoard(g, { lastVisits: 4 });
+  assert.deepEqual(b.sides[0].lastVisits.map((v) => v.score), [100, 26, 140, 81]);
+  assert.deepEqual(b.sides[1].lastVisits.map((v) => v.score), [45, 85, 22, 60]);
+});

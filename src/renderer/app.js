@@ -229,6 +229,7 @@ function showGame() {
   const board = buildBoard(game, {
     statKeys: settings.boardStats,
     checkout: settings.checkoutSuggestions,
+    lastVisits: settings.showLastVisits ? 4 : 0,
     shortLegDarts: settings.shortLegDarts,
   });
 
@@ -241,6 +242,11 @@ function showGame() {
       h('span', {}, `Legs ${s.legs}`),
       h('span', { class: 'darts' }, `Darts ${s.darts}`)),
     h('div', { class: 'checkout' }, s.checkout ? s.checkout.join('  ') : ''),
+    settings.showLastVisits ? h('div', { class: 'last-visits', title: 'Letzte 4 Aufnahmen in diesem Leg' },
+      h('span', { class: 'lv-label' }, 'Letzte Würfe'),
+      s.lastVisits.length
+        ? s.lastVisits.map((v, k) => h('span', { class: `lv${v.bust ? ' bust' : ''}${k === s.lastVisits.length - 1 ? ' newest' : ''}` }, v.bust ? `${v.score} ✕` : String(v.score)))
+        : h('span', { class: 'lv empty' }, '–')) : null,
     s.stats.length ? h('dl', { class: 'statlist' }, s.stats.map((st) => [h('dt', {}, st.label), h('dd', {}, st.value)])) : null));
 
   const starter = board.sides.findIndex((x) => x.starter);
@@ -555,6 +561,7 @@ function showSettings() {
       h('label', {}, 'Statistik am Board'), statChecks(s.boardStats),
       h('label', {}, 'Hilfen'), h('div', { class: 'checks' },
         toggle(s, 'checkoutSuggestions', 'Checkout-Vorschläge'),
+        toggle(s, 'showLastVisits', 'Letzte 4 Würfe anzeigen'),
         toggle(s, 'doubleQuery', 'Darts aufs Doppel abfragen (Doppelquote)')),
       h('label', {}, 'Doppel-Abfrage ab Rest'), dqFrom,
       h('label', {}, 'Short Leg bis Darts'), shortLeg,

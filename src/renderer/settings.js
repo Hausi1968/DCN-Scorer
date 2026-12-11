@@ -6,6 +6,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   game: { startScore: 501, doubleOut: true, doubleIn: false, legsBestOf: 5, setsBestOf: 1 },
   boardStats: ['average', 'first9', 'count180', 'highFinish', 'checkoutRate'],
   checkoutSuggestions: true,
+  showLastVisits: true,
   doubleQuery: true,
   doubleQueryFrom: 50,
   shortLegDarts: 18,
@@ -24,7 +25,7 @@ export function loadSettings() {
     const s = structuredClone(DEFAULT_SETTINGS);
     Object.assign(s.game, raw.game ?? {});
     Object.assign(s.spectator, raw.spectator ?? {});
-    for (const k of ['checkoutSuggestions', 'doubleQuery', 'doubleQueryFrom', 'shortLegDarts']) {
+    for (const k of ['checkoutSuggestions', 'showLastVisits', 'doubleQuery', 'doubleQueryFrom', 'shortLegDarts']) {
       if (raw[k] !== undefined) s[k] = raw[k];
     }
     if (Array.isArray(raw.boardStats)) s.boardStats = raw.boardStats.filter((k) => STAT_KEYS.includes(k));

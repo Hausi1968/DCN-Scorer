@@ -11,7 +11,7 @@ export function formatStat(key, value) {
 }
 
 /** statKeys: welche Statistikwerte angezeigt werden. */
-export function buildBoard(game, { statKeys = [], checkout = true, shortLegDarts = 18 } = {}) {
+export function buildBoard(game, { statKeys = [], checkout = true, lastVisits = 4, shortLegDarts = 18 } = {}) {
   const state = computeState(game);
   const stats = computeStats(state, { shortLegDarts });
   const cfg = game.config;
@@ -28,6 +28,10 @@ export function buildBoard(game, { statKeys = [], checkout = true, shortLegDarts
     legs: cfg.setsBestOf > 1 ? state.legsInSet[i] : state.legsTotal[i],
     legsTotal: state.legsTotal[i],
     darts: dartsInLeg[i],
+    // Letzte Aufnahmen dieser Seite im laufenden Leg, älteste zuerst.
+    lastVisits: leg
+      ? leg.visits.filter((v) => v.side === i).slice(-lastVisits).map((v) => ({ score: v.score, bust: v.bust }))
+      : [],
     active: state.toThrow === i,
     winner: state.winner === i,
     starter: state.currentLeg ? state.currentLeg.starter === i : false,
