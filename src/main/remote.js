@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import dgram from 'node:dgram';
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png' };
 const FILES = new Set(['index.html', 'remote.js', 'remote.css']);
@@ -16,6 +17,34 @@ export function lanAddresses() {
     for (const a of list ?? []) if (a.family === 'IPv4' && !a.internal) out.push(a.address);
   }
   return out;
+}
+
+/**
+ * Selbsttest: Ist der Server über die Netzwerkadresse erreichbar?
+ * Nebenbei löst die ausgehende Verbindung unter macOS 15+ die Abfrage
+ * „… möchte Geräte im lokalen Netzwerk finden“ aus, ohne die Handys nicht verbinden können.
+ */
+export function probe(url, timeoutMs = 1500) {
+  return new Promise((resolve) => {
+    const req = http.get(url, { timeout: timeoutMs }, (res) => { res.resume(); resolve(res.statusCode === 200); });
+    req.on('timeout', () => { req.destroy(); resolve(false); });
+    req.on('error', () => resolve(false));
+  });
+}
+
+/**
+ * Eine harmlose mDNS-Anfrage ins lokale Netz schicken. Unter macOS 15+ erscheint dadurch
+ * die Abfrage „… möchte Geräte im lokalen Netzwerk finden“ – erst nach „Erlauben“ erreichen Handys den Scorer.
+ */
+export function nudgeLocalNetwork() {
+  try {
+    const header = [0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0]; // eine Frage, PTR-Abfrage
+    const name = ['_dcn-scorer', '_tcp', 'local'].flatMap((l) => [l.length, ...Buffer.from(l)]);
+    const packet = Buffer.from([...header, ...name, 0, 0, 12, 0, 1]);
+    const sock = dgram.createSocket({ type: 'udp4', reuseAddr: true });
+    sock.on('error', () => sock.close());
+    sock.send(packet, 5353, '224.0.0.251', () => sock.close());
+  } catch { /* egal */ }
 }
 
 export function newPin() {

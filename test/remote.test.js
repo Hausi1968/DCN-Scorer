@@ -30,3 +30,15 @@ test('Fernbedienung: PIN-Schutz, Befehle und Status', async () => {
     await srv.stop();
   }
 });
+
+test('Selbsttest der Erreichbarkeit', async () => {
+  const { probe } = await import('../src/main/remote.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'remote-'));
+  fs.writeFileSync(path.join(dir, 'index.html'), 'ok');
+  const srv = createRemoteServer({ staticDir: dir, onCommand: () => {}, port: 0, pin: '1111' });
+  const port = await srv.start();
+  try {
+    assert.equal(await probe(`http://127.0.0.1:${port}/`), true);
+    assert.equal(await probe('http://127.0.0.1:1/'), false);
+  } finally { await srv.stop(); }
+});

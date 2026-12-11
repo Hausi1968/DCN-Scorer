@@ -3,7 +3,7 @@ import { app, BrowserWindow, ipcMain, screen } from 'electron';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createStore } from './store.js';
-import { createRemoteServer, newPin } from './remote.js';
+import { createRemoteServer, newPin, probe, nudgeLocalNetwork } from './remote.js';
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
 const preload = path.join(dir, 'preload.cjs');
@@ -94,10 +94,19 @@ async function setRemote(on, port) {
   } catch (e) {
     remoteError = e.code === 'EADDRINUSE' ? `Port ${port} ist schon belegt.` : String(e.message || e);
   }
-  return remote ? remote.info() : null;
+  if (!remote) return null;
+  nudgeLocalNetwork();
+  const info = remote.info();
+  info.reachable = await Promise.all(info.urls.map((u) => probe(`${u}/`)));
+  return info;
 }
 ipcMain.handle('remote:enable', async (_e, on, port) => ({ info: await setRemote(Boolean(on), Number(port) || 4801), error: remoteError }));
-ipcMain.handle('remote:info', () => ({ info: remote?.info() ?? null, error: remoteError }));
+ipcMain.handle('remote:info', async () => {
+  if (!remote) return { info: null, error: remoteError };
+  const info = remote.info();
+  info.reachable = await Promise.all(info.urls.map((u) => probe(`${u}/`)));
+  return { info, error: remoteError };
+});
 ipcMain.handle('remote:newPin', async (_e, port) => {
   store.save('remote', { pin: newPin() });
   return { info: remote ? await setRemote(true, Number(port) || 4801) : null, error: remoteError };

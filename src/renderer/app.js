@@ -1016,7 +1016,10 @@ function remoteInfoLines(res) {
   const info = res?.info;
   if (!info) return [h('div', { class: 'muted' }, 'ausgeschaltet – Haken setzen und speichern')];
   return [
-    ...(info.urls.length ? info.urls : ['(keine Netzwerkverbindung gefunden)']).map((u) => h('div', {}, 'Im Browser öffnen: ', h('b', {}, u))),
+    ...(info.urls.length ? info.urls : ['(keine Netzwerkverbindung gefunden)']).map((u, k) => h('div', {}, 'Im Browser öffnen: ', h('b', {}, u),
+      info.reachable?.[k] === false ? h('span', { class: 'bad' }, ' – von außen gesperrt') : info.reachable?.[k] ? h('span', { class: 'win' }, ' ✓') : null)),
+    info.reachable?.some((x) => x === false) ? h('div', { class: 'bad' },
+      'Der Rechner lässt keine Verbindungen aus dem Netz zu. Am Mac: Systemeinstellungen → Datenschutz & Sicherheit → Lokales Netzwerk → Electron bzw. Terminal erlauben, danach neu starten. Unter Windows: Firewall-Abfrage „Zugriff zulassen“ für private Netzwerke bestätigen.') : null,
     h('div', {}, 'PIN: ', h('b', { class: 'pin' }, info.pin), ` · verbundene Geräte: ${info.clients}`),
   ];
 }
