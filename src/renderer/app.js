@@ -287,6 +287,7 @@ function showGame() {
 
   const history = h('div', { class: 'history' }, historyTable(board, game));
   view.replaceChildren(h('div', { class: 'game' }, head, panels[0], panels[1], side, h('div', { class: 'history-wrap' }, history)));
+  requestAnimationFrame(() => { history.scrollTop = history.scrollHeight; }); // neueste Aufnahme sichtbar halten
   pushSpectator(board);
 }
 
@@ -311,7 +312,9 @@ function historyTable(board, game) {
       ? `Ergebnis Leg ${board.shownLegNumber} · bleibt stehen bis zur ersten Eingabe im nächsten Leg`
       : 'Spielverlauf dieses Legs · Aufnahme antippen zum Korrigieren ✎')),
     h('tr', {}, h('td', {}, h('b', {}, board.sides[0].name)), h('td', {}, h('b', {}, board.sides[1].name))),
-    rows.reverse().map((r) => h('tr', {}, cell(r[0]), cell(r[1]))));
+    // Von oben nach unten: Startwert oben, neueste Aufnahme unten.
+    h('tr', { class: 'hist-start' }, h('td', {}, String(game.config.startScore)), h('td', {}, String(game.config.startScore))),
+    rows.map((r) => h('tr', {}, cell(r[0]), cell(r[1]))));
 }
 
 function renderEntry() {
