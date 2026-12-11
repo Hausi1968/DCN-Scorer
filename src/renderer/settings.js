@@ -6,7 +6,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   game: { startScore: 501, doubleOut: true, doubleIn: false, legsBestOf: 5, setsBestOf: 1 },
   boardStats: ['average', 'first9', 'count180', 'highFinish', 'checkoutRate'],
   checkoutSuggestions: true,
-  showLastVisits: true,
+  showLastVisits: false,
   doubleQuery: true,
   doubleQueryFrom: 50,
   shortLegDarts: 18,

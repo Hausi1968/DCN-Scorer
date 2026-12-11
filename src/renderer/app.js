@@ -280,7 +280,9 @@ function showGame() {
         key('0', () => typeDigit('0')),
         key('OK', () => submit(), 'ok')),
       h('div', { class: 'quick' }, [26, 41, 45, 60, 81, 85, 100, 140].map((v) => h('button', { onclick: () => { entry = String(v); submit(); } }, v))),
-      h('button', { class: 'btn red', onclick: () => doUndo(), disabled: game.visits.length === 0 }, 'Rückgängig'));
+      h('div', { class: 'side-actions' },
+        h('button', { class: 'btn red', onclick: () => doUndo(), disabled: game.visits.length === 0 }, 'Rückgängig'),
+        h('button', { class: 'btn end', title: 'Spiel beenden', onclick: () => doEnd() }, 'ENDE')));
   }
 
   const history = h('div', { class: 'history' }, historyTable(board, game));
@@ -302,9 +304,10 @@ function historyTable(board, game) {
   const cell = (v) => v
     ? h('td', { class: 'clickable', title: 'Antippen zum Korrigieren', onclick: () => correctVisit(game, v.index) },
       h('span', { class: v.bust ? 'bust' : '' }, v.score), ` → ${v.remaining}`,
-      h('span', { class: 'hist-darts' }, ` (${v.dartsSoFar} Darts)`))
+      h('span', { class: 'hist-darts' }, ` (${v.dartsSoFar} Darts)`), h('span', { class: 'hist-edit' }, ' ✎'))
     : h('td', {}, '');
   return h('table', {},
+    h('tr', {}, h('td', { colspan: 2, class: 'hist-hint' }, 'Spielverlauf dieses Legs · Aufnahme antippen zum Korrigieren ✎')),
     h('tr', {}, h('td', {}, h('b', {}, board.sides[0].name)), h('td', {}, h('b', {}, board.sides[1].name))),
     rows.reverse().map((r) => h('tr', {}, cell(r[0]), cell(r[1]))));
 }
@@ -379,6 +382,25 @@ async function doSwapStarter() {
     throw e;
   }
   showGame();
+}
+
+/** ENDE: laufendes Spiel bzw. Begegnung vorzeitig beenden. Der Stand bleibt im Archiv gespeichert. */
+async function doEnd() {
+  if (session.kind === 'match') {
+    const choice = await ask('Was möchtest du beenden?', [
+      { label: 'Nur dieses Spiel unterbrechen', value: 'pause', key: '1' },
+      { label: 'Ganze Begegnung beenden', value: 'end', key: '2', primary: true },
+    ], { text: 'Der Stand bleibt gespeichert.' });
+    if (choice === 'pause') { session.activeGame = null; saveSession(); return showMatch(); }
+    if (choice !== 'end') return;
+  } else {
+    const ok = await ask('Spiel jetzt beenden?', [{ label: 'Beenden', value: true, key: '1', primary: true }],
+      { text: 'Der Stand bleibt im Archiv gespeichert.' });
+    if (!ok) return;
+  }
+  session.endedEarly = new Date().toISOString();
+  closeSession();
+  showHome();
 }
 
 function doUndo() {
