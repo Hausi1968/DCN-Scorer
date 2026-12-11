@@ -3,6 +3,7 @@ import { app, BrowserWindow, ipcMain, screen } from 'electron';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createStore } from './store.js';
+import { createRemoteServer, newPin } from './remote.js';
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
 const preload = path.join(dir, 'preload.cjs');
@@ -67,6 +68,41 @@ ipcMain.on('store:save', (e, key, value) => {
 ipcMain.on('store:archive', (e, id, record) => {
   try { store.archive(id, record); e.returnValue = true; } catch (err) { e.returnValue = String(err); }
 });
+
+// Fernbedienung (Handy/PC im WLAN). Wird über die Einstellungen ein- und ausgeschaltet.
+let remote = null;
+let remoteError = null;
+function remotePin() {
+  let cfg = store.load('remote');
+  if (!cfg?.pin) { cfg = { pin: newPin() }; store.save('remote', cfg); }
+  return cfg.pin;
+}
+async function setRemote(on, port) {
+  remoteError = null;
+  if (remote) { await remote.stop(); remote = null; }
+  if (!on) return null;
+  const srv = createRemoteServer({
+    staticDir: path.join(dir, '..', 'remote'),
+    assetsDir: path.join(dir, '..', '..', 'assets'),
+    port,
+    pin: remotePin(),
+    onCommand: (cmd) => mainWindow?.webContents.send('remote:cmd', cmd),
+  });
+  try {
+    await srv.start();
+    remote = srv;
+  } catch (e) {
+    remoteError = e.code === 'EADDRINUSE' ? `Port ${port} ist schon belegt.` : String(e.message || e);
+  }
+  return remote ? remote.info() : null;
+}
+ipcMain.handle('remote:enable', async (_e, on, port) => ({ info: await setRemote(Boolean(on), Number(port) || 4801), error: remoteError }));
+ipcMain.handle('remote:info', () => ({ info: remote?.info() ?? null, error: remoteError }));
+ipcMain.handle('remote:newPin', async (_e, port) => {
+  store.save('remote', { pin: newPin() });
+  return { info: remote ? await setRemote(true, Number(port) || 4801) : null, error: remoteError };
+});
+ipcMain.on('remote:state', (_e, state) => remote?.broadcast(state));
 
 // Excel-Datei (xlsx) einlesen: liefert die Zeilen aller Tabellenblätter.
 ipcMain.handle('roster:readXlsx', async (_e, bytes) => {

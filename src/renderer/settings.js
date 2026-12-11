@@ -11,6 +11,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   doubleQueryFrom: 50,
   shortLegDarts: 18,
   highFinishFrom: 100,
+  remote: { enabled: false, port: 4801 },
   spectator: {
     enabled: false,
     showCheckout: true,
@@ -26,6 +27,7 @@ export function loadSettings() {
     const s = structuredClone(DEFAULT_SETTINGS);
     Object.assign(s.game, raw.game ?? {});
     Object.assign(s.spectator, raw.spectator ?? {});
+    Object.assign(s.remote, raw.remote ?? {});
     for (const k of ['checkoutSuggestions', 'showLastVisits', 'doubleQuery', 'doubleQueryFrom', 'shortLegDarts', 'highFinishFrom']) {
       if (raw[k] !== undefined) s[k] = raw[k];
     }

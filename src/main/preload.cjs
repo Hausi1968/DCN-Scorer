@@ -6,6 +6,13 @@ contextBridge.exposeInMainWorld('dcn', {
   updateSpectator: (state) => ipcRenderer.send('spectator:update', state),
   onSpectatorState: (cb) => ipcRenderer.on('spectator:state', (_e, state) => cb(state)),
   onSpectatorClosed: (cb) => ipcRenderer.on('spectator:closed', () => cb()),
+  remote: {
+    enable: (on, port) => ipcRenderer.invoke('remote:enable', on, port),
+    info: () => ipcRenderer.invoke('remote:info'),
+    newPin: (port) => ipcRenderer.invoke('remote:newPin', port),
+    update: (state) => ipcRenderer.send('remote:state', state),
+    onCommand: (cb) => ipcRenderer.on('remote:cmd', (_e, cmd) => cb(cmd)),
+  },
   readXlsx: (bytes) => ipcRenderer.invoke('roster:readXlsx', bytes),
   // Synchron, damit der Stand auf der Platte ist, bevor die nächste Eingabe angenommen wird.
   storage: {

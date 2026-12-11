@@ -37,7 +37,10 @@ function h(tag, attrs = {}, ...children) {
   return el;
 }
 
+let lastNotice = null; // letzter Hinweis, geht auch ans Handy
 function toast(msg) {
+  lastNotice = { id: Date.now(), text: msg };
+  setTimeout(pushRemote, 0);
   toastEl.textContent = msg;
   toastEl.hidden = false;
   clearTimeout(toast.t);
@@ -75,9 +78,17 @@ function closeSession() {
 }
 
 /** Fragt mit großen Tasten nach; liefert den gewählten Wert oder null bei Abbruch. */
+let currentAsk = null; // offene Rückfrage, kann auch vom Handy beantwortet werden
+
 function ask(title, options, { text, cancel = true } = {}) {
   return new Promise((resolve) => {
-    const close = (val) => { modal.hidden = true; modal.replaceChildren(); window.removeEventListener('keydown', onKey, true); resolve(val); };
+    const close = (val) => {
+      if (currentAsk?.close !== close) return; // schon beantwortet (z. B. am Handy)
+      currentAsk = null;
+      modal.hidden = true; modal.replaceChildren(); window.removeEventListener('keydown', onKey, true); resolve(val);
+      pushRemote();
+    };
+    currentAsk = { title, text, cancel, options: options.map((o) => ({ label: String(o.label), value: o.value, primary: Boolean(o.primary) })), close };
     const onKey = (e) => {
       const opt = options.find((o) => String(o.key ?? o.value) === e.key);
       if (opt) { e.preventDefault(); e.stopPropagation(); close(opt.value); }
@@ -92,6 +103,7 @@ function ask(title, options, { text, cancel = true } = {}) {
         cancel ? h('button', { class: 'btn', onclick: () => close(null) }, 'Abbrechen') : null),
     ));
     modal.hidden = false;
+    pushRemote();
   });
 }
 
@@ -137,7 +149,8 @@ function showHome() {
     h('button', { class: 'btn big primary', onclick: showNewGame }, 'Neues Spiel'),
     h('button', { class: 'btn big primary', onclick: showNewMatch }, 'Neues Ligaspiel'),
     h('button', { class: 'btn big', onclick: showRoster }, 'Spieler & Vereine'),
-    h('button', { class: 'btn big', onclick: showSettings }, 'Einstellungen')));
+    h('button', { class: 'btn big', onclick: showSettings }, 'Einstellungen')),
+    settings.remote.enabled && window.dcn?.remote ? remoteHomeLine() : null);
   pushSpectator();
 }
 
@@ -819,7 +832,14 @@ function showSettings() {
   const dqFrom = h('input', { type: 'number', min: 2, max: 170, value: String(s.doubleQueryFrom) });
   const shortLeg = h('input', { type: 'number', min: 9, max: 60, value: String(s.shortLegDarts) });
   const hiFin = h('input', { type: 'number', min: 2, max: 170, value: String(s.highFinishFrom) });
-  const save = () => {
+  const rPort = h('input', { type: 'number', min: 1024, max: 65535, value: String(s.remote.port) });
+  const rInfo = h('div', { class: 'remote-info' });
+  const showRemoteInfo = (res) => rInfo.replaceChildren(...remoteInfoLines(res));
+  if (window.dcn?.remote) window.dcn.remote.info().then(showRemoteInfo);
+  else rInfo.textContent = 'Nur im installierten Programm verfügbar.';
+  const save = async () => {
+    s.remote.port = Number(rPort.value) || 4801;
+    const remoteChanged = s.remote.enabled !== settings.remote.enabled || s.remote.port !== settings.remote.port;
     s.game = cfg.read();
     s.doubleQueryFrom = Number(dqFrom.value) || 50;
     s.shortLegDarts = Number(shortLeg.value) || 18;
@@ -828,6 +848,10 @@ function showSettings() {
     settings = s;
     saveSettings(settings);
     if (spectatorChanged) window.dcn?.toggleSpectator(settings.spectator.enabled);
+    if (remoteChanged && window.dcn?.remote) {
+      const res = await window.dcn.remote.enable(settings.remote.enabled, settings.remote.port);
+      if (res.error) { toast(`Fernbedienung: ${res.error}`); return showSettings(); }
+    }
     toast('Einstellungen gespeichert');
     if (session) resumeSession(); else showHome();
   };
@@ -848,7 +872,12 @@ function showSettings() {
         toggle(s.spectator, 'enabled', 'anzeigen (2. Bildschirm oder Beamer)'),
         toggle(s.spectator, 'showCheckout', 'Checkout-Weg'),
         toggle(s.spectator, 'showLegHistory', 'Aufnahmen im Leg')),
-      h('label', {}, 'Statistik im Zuschauerfenster'), statChecks(s.spectator.stats)),
+      h('label', {}, 'Statistik im Zuschauerfenster'), statChecks(s.spectator.stats),
+      h('label', {}, 'Fernbedienung'), h('div', { class: 'checks' },
+        toggle(s.remote, 'enabled', 'Eingabe auch per Handy oder anderem Rechner im gleichen WLAN')),
+      h('label', {}, 'Port'), rPort,
+      h('label', {}, 'Adresse und PIN'), h('div', {}, rInfo,
+        window.dcn?.remote ? h('button', { class: 'btn', onclick: async () => showRemoteInfo(await window.dcn.remote.newPin(settings.remote.port)) }, 'Neue PIN erzeugen') : null)),
     h('div', { class: 'form-actions' },
       h('button', { class: 'btn primary big', onclick: save }, 'Speichern'),
       h('button', { class: 'btn big', onclick: () => (session ? resumeSession() : showHome()) }, 'Abbrechen'))));
@@ -857,6 +886,7 @@ function showSettings() {
 // ---------- Zuschauerfenster ----------
 
 function pushSpectator() {
+  pushRemote();
   if (!window.dcn || !settings.spectator.enabled) return;
   const game = currentGame();
   let payload = { kind: 'idle' };
@@ -893,3 +923,74 @@ window.dcn?.onSpectatorClosed(() => {
 
 if (settings.spectator.enabled) window.dcn?.toggleSpectator(true);
 showHome();
+
+
+// ---------- Fernbedienung (Handy/PC im WLAN) ----------
+
+/** Adresse(n) und PIN als Zeilen für die Anzeige. */
+function remoteInfoLines(res) {
+  if (res?.error) return [h('div', { class: 'bad' }, res.error)];
+  const info = res?.info;
+  if (!info) return [h('div', { class: 'muted' }, 'ausgeschaltet – Haken setzen und speichern')];
+  return [
+    ...(info.urls.length ? info.urls : ['(keine Netzwerkverbindung gefunden)']).map((u) => h('div', {}, 'Im Browser öffnen: ', h('b', {}, u))),
+    h('div', {}, 'PIN: ', h('b', { class: 'pin' }, info.pin), ` · verbundene Geräte: ${info.clients}`),
+  ];
+}
+
+function remoteHomeLine() {
+  const el = h('div', { class: 'remote-info home-remote' });
+  window.dcn.remote.info().then((res) => el.replaceChildren(h('b', {}, 'Fernbedienung: '), ...remoteInfoLines(res)));
+  return el;
+}
+
+function onGameView() { return Boolean(view.querySelector('.game')); }
+
+function pushRemote() {
+  if (!window.dcn?.remote || !settings.remote.enabled) return;
+  const game = onGameView() ? currentGame() : null;
+  let payload = { kind: 'idle' };
+  if (game) {
+    const b = buildBoard(game, { checkout: settings.checkoutSuggestions, shortLegDarts: settings.shortLegDarts });
+    payload = {
+      kind: 'game',
+      legNumber: b.legNumber,
+      finished: b.finished,
+      playerToThrow: b.sides.some((x) => x.players.length > 1) ? b.playerToThrow : null,
+      sides: b.sides.map(({ name, remaining, legs, darts, active, winner, checkout }) => ({ name, remaining, legs, darts, active, winner, checkout })),
+    };
+    if (session.kind === 'match') {
+      const r = teamMatchResult(session.match);
+      payload.match = { label: session.match.games[session.activeGame].label, points: r.points };
+    }
+  }
+  if (lastNotice) payload.notice = lastNotice;
+  if (currentAsk) {
+    payload.question = { title: currentAsk.title, text: currentAsk.text ?? null, cancel: currentAsk.cancel, options: currentAsk.options };
+  }
+  window.dcn.remote.update(payload);
+}
+
+function onRemoteCommand(cmd) {
+  if (cmd.type === 'answer') {
+    if (!currentAsk) return;
+    const opt = currentAsk.options.find((o) => o.value === cmd.value);
+    if (opt) currentAsk.close(opt.value);
+    else if (cmd.value === null && currentAsk.cancel) currentAsk.close(null);
+    return;
+  }
+  if (currentAsk || !onGameView()) return; // erst die offene Frage beantworten
+  const game = currentGame();
+  if (!game || computeState(game).finished && cmd.type === 'visit') return;
+  if (cmd.type === 'visit' && Number.isInteger(cmd.score) && cmd.score >= 0 && cmd.score <= 180) {
+    entry = String(cmd.score);
+    submit();
+  } else if (cmd.type === 'undo') {
+    doUndo();
+  }
+}
+
+if (window.dcn?.remote) {
+  window.dcn.remote.onCommand(onRemoteCommand);
+  if (settings.remote.enabled) window.dcn.remote.enable(true, settings.remote.port);
+}

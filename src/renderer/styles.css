@@ -208,3 +208,9 @@ body { height: 100vh; min-height: 0; }
 .stack { display: flex; flex-direction: column; gap: 4px; }
 .form select.starter { width: auto; }
 input.dup { border: 2px solid var(--red) !important; background: #FBECEC; }
+
+/* Fernbedienung */
+.remote-info { line-height: 1.6; }
+.remote-info .pin { font-size: 22px; letter-spacing: 3px; color: var(--red); }
+.remote-info .bad { color: var(--red); font-weight: 700; }
+.home-remote { text-align: center; margin-top: 24px; color: var(--muted); }
