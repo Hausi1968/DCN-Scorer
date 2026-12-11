@@ -13,12 +13,24 @@
   "build": {
     "appId": "de.dc-neuwerk.scorer",
     "productName": "DCN-Scorer",
-    "files": ["src/**/*", "assets/**/*", "package.json"],
-    "win": { "target": "nsis" },
-    "linux": { "target": "AppImage", "category": "Game" }
+    "files": [
+      "src/**/*",
+      "assets/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": "nsis"
+    },
+    "linux": {
+      "target": "AppImage",
+      "category": "Game"
+    }
   },
   "devDependencies": {
     "electron": "^39.2.0",
     "electron-builder": "^26.0.12"
+  },
+  "dependencies": {
+    "read-excel-file": "^9.3.26"
   }
 }

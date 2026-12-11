@@ -6,6 +6,7 @@ contextBridge.exposeInMainWorld('dcn', {
   updateSpectator: (state) => ipcRenderer.send('spectator:update', state),
   onSpectatorState: (cb) => ipcRenderer.on('spectator:state', (_e, state) => cb(state)),
   onSpectatorClosed: (cb) => ipcRenderer.on('spectator:closed', () => cb()),
+  readXlsx: (bytes) => ipcRenderer.invoke('roster:readXlsx', bytes),
   // Synchron, damit der Stand auf der Platte ist, bevor die nächste Eingabe angenommen wird.
   storage: {
     load: (key) => ipcRenderer.sendSync('store:load', key),

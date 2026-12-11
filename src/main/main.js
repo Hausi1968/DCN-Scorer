@@ -3,6 +3,7 @@ import { app, BrowserWindow, ipcMain, screen } from 'electron';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createStore } from './store.js';
+import readXlsxFile from 'read-excel-file/node';
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
 const preload = path.join(dir, 'preload.cjs');
@@ -66,6 +67,12 @@ ipcMain.on('store:save', (e, key, value) => {
 });
 ipcMain.on('store:archive', (e, id, record) => {
   try { store.archive(id, record); e.returnValue = true; } catch (err) { e.returnValue = String(err); }
+});
+
+// Excel-Datei (xlsx) einlesen: liefert die Zeilen aller Tabellenblätter.
+ipcMain.handle('roster:readXlsx', async (_e, bytes) => {
+  const sheets = await readXlsxFile(Buffer.from(bytes));
+  return sheets.map((s) => ({ sheet: s.sheet, rows: s.data }));
 });
 
 ipcMain.on('spectator:toggle', (_e, on) => {

@@ -7,6 +7,7 @@ import { TEMPLATES, createTeamMatch, startTeamGame, updateTeamGame, teamMatchRes
 import { loadSettings, saveSettings } from './settings.js';
 import { buildBoard, describeFormat, formatStat } from './board-model.js';
 import * as storage from './storage.js';
+import { parseRosterRows, parseCsv, mergeRoster, emptyRoster, playersOfClub } from '../core/roster.js';
 
 const view = document.getElementById('view');
 const modal = document.getElementById('modal');
@@ -135,6 +136,7 @@ function showHome() {
     resume,
     h('button', { class: 'btn big primary', onclick: showNewGame }, 'Neues Spiel'),
     h('button', { class: 'btn big primary', onclick: showNewMatch }, 'Neue Begegnung'),
+    h('button', { class: 'btn big', onclick: showRoster }, 'Spieler & Vereine'),
     h('button', { class: 'btn big', onclick: showSettings }, 'Einstellungen')));
   pushSpectator();
 }
@@ -515,10 +517,79 @@ window.addEventListener('keydown', (e) => {
 
 // ---------- Begegnung ----------
 
+// ---- Spieler & Vereine (Excel-Import) ----
+const loadRoster = () => storage.load('roster') ?? emptyRoster();
+const saveRoster = (r) => storage.save('roster', r);
+
+/** <datalist> mit Vorschlägen; liefert [id, Element]. */
+function datalist(id, values) {
+  return h('datalist', { id }, [...new Set(values)].map((v) => h('option', { value: v })));
+}
+
+async function readRosterFile(file) {
+  const lower = file.name.toLowerCase();
+  if (lower.endsWith('.csv') || lower.endsWith('.txt')) return [parseCsv(await file.text())];
+  if (lower.endsWith('.xlsx')) {
+    if (!window.dcn?.readXlsx) throw new Error('Excel-Dateien kann nur das installierte Programm lesen. Bitte als CSV speichern.');
+    const sheets = await window.dcn.readXlsx(new Uint8Array(await file.arrayBuffer()));
+    return sheets.map((x) => x.rows);
+  }
+  throw new Error('Bitte eine Excel-Datei (.xlsx) oder CSV-Datei wählen. Alte .xls-Dateien bitte in Excel als .xlsx speichern.');
+}
+
+function showRoster() {
+  const roster = loadRoster();
+  const file = h('input', { type: 'file', accept: '.xlsx,.csv', hidden: true });
+  file.addEventListener('change', async () => {
+    const f = file.files[0];
+    if (!f) return;
+    try {
+      let merged = loadRoster(), added = 0;
+      const warnings = [];
+      for (const rows of await readRosterFile(f)) {
+        const parsed = parseRosterRows(rows);
+        if (!parsed.players.length && !parsed.clubs.length) { warnings.push(...parsed.warnings); continue; }
+        warnings.push(...parsed.warnings);
+        const m = mergeRoster(merged, parsed);
+        merged = m.roster; added += m.added;
+      }
+      if (!added && !merged.players.length) return toast(warnings[0] ?? 'Keine Spieler gefunden.');
+      saveRoster(merged);
+      showRoster();
+      toast(`${added} Spieler neu eingelesen${warnings.length ? ` · ${warnings.length} Hinweis(e)` : ''}`);
+    } catch (e) {
+      toast(e.message);
+    }
+  });
+  const clear = async () => {
+    const ok = await ask('Ganze Spielerliste löschen?', [{ label: 'Löschen', value: true, primary: true }], { text: 'Laufende und gespeicherte Spiele bleiben erhalten.' });
+    if (!ok) return;
+    saveRoster(emptyRoster());
+    showRoster();
+  };
+  view.replaceChildren(h('div', { class: 'card' },
+    h('h2', {}, 'Spieler & Vereine'),
+    h('p', {}, 'Excel-Datei (.xlsx) oder CSV mit den Spalten ', h('b', {}, 'Verein'), ', ', h('b', {}, 'Mannschaft'), ' (freiwillig) und ',
+      h('b', {}, 'Spieler'), ' – oder statt „Spieler“ die Spalten ', h('b', {}, 'Vorname'), ' und ', h('b', {}, 'Nachname'),
+      '. Erste Zeile = Überschriften. Mehrfaches Einlesen ergänzt die Liste, doppelte Spieler werden nicht doppelt angelegt.'),
+    h('div', { class: 'form-actions' },
+      file,
+      h('button', { class: 'btn primary big', onclick: () => file.click() }, 'Excel-Datei einlesen'),
+      roster.players.length ? h('button', { class: 'btn big', onclick: clear }, 'Liste löschen') : null,
+      h('button', { class: 'btn big', onclick: showHome }, 'Zurück')),
+    h('p', {}, `${roster.clubs.length} Vereine · ${roster.players.length} Spieler`),
+    roster.clubs.map((c) => h('div', { class: 'roster-club' },
+      h('h3', {}, c.name, c.teams.length ? h('span', { class: 'muted' }, ` · Mannschaften: ${c.teams.join(', ')}`) : null),
+      h('div', { class: 'roster-players' }, playersOfClub(roster, c.name).map((p) =>
+        h('span', { class: 'chip' }, p.name, p.team ? h('small', {}, ` ${p.team}`) : null)))))));
+}
+
 function showNewMatch() {
   const tpl = TEMPLATES.dkv;
-  const home = h('input', { type: 'text', value: '1.DC Neuwerk 1986 e.V.' });
-  const away = h('input', { type: 'text', placeholder: 'Gastverein', required: true });
+  const roster = loadRoster();
+  const clubList = datalist('dl-clubs', roster.clubs.map((c) => c.name));
+  const home = h('input', { type: 'text', value: '1.DC Neuwerk 1986 e.V.', list: 'dl-clubs' });
+  const away = h('input', { type: 'text', placeholder: 'Gastverein', required: true, list: 'dl-clubs' });
   const start = () => {
     if (!home.value.trim() || !away.value.trim()) {
       toast('Bitte Heim- und Gastverein eintragen');
@@ -535,7 +606,7 @@ function showNewMatch() {
     showMatch();
   };
   view.replaceChildren(h('div', { class: 'card' },
-    h('h2', {}, 'Neue Begegnung'),
+    h('h2', {}, 'Neue Begegnung'), clubList,
     h('div', { class: 'form' },
       h('label', {}, 'Vorlage'), h('div', {}, `${tpl.name}: 4 Einzel, 2 Doppel, 4 Einzel · ${describeFormat(tpl.gameConfig)}`),
       h('label', {}, 'Heimverein *'), home,
@@ -581,7 +652,12 @@ async function openTeamGame(i) {
   const slot = session.match.games[i];
   if (slot.game) { session.activeGame = i; saveSession(); return showGame(); }
   const n = slot.type === 'double' ? 2 : 1;
-  const inputs = (side) => Array.from({ length: n }, (_, k) => h('input', { type: 'text', placeholder: `${side} Spieler ${k + 1}` }));
+  const roster = loadRoster();
+  const lists = [
+    datalist('dl-home', playersOfClub(roster, session.match.home.club).map((p) => p.name)),
+    datalist('dl-away', playersOfClub(roster, session.match.away.club).map((p) => p.name)),
+  ];
+  const inputs = (side) => Array.from({ length: n }, (_, k) => h('input', { type: 'text', placeholder: `${side} Spieler ${k + 1}`, list: side === 'Heim' ? 'dl-home' : 'dl-away' }));
   const home = inputs('Heim');
   const away = inputs('Gast');
   const start = async () => {
@@ -600,7 +676,7 @@ async function openTeamGame(i) {
     showGame();
   };
   view.replaceChildren(h('div', { class: 'card' },
-    h('h2', {}, slot.label),
+    h('h2', {}, slot.label), lists,
     n === 2 ? h('p', {}, 'Wurfreihenfolge: Heim Spieler 1, Gast Spieler 1, Heim Spieler 2, Gast Spieler 2.') : null,
     h('div', { class: 'form' },
       h('label', {}, session.match.home.club), h('div', { class: 'row' }, home),
