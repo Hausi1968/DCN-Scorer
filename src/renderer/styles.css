@@ -214,3 +214,7 @@ input.dup { border: 2px solid var(--red) !important; background: #FBECEC; }
 .remote-info .pin { font-size: 22px; letter-spacing: 3px; color: var(--red); }
 .remote-info .bad { color: var(--red); font-weight: 700; }
 .home-remote { text-align: center; margin-top: 24px; color: var(--muted); }
+.games-table td.actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.games-table td.actions .btn { padding: 6px 10px; font-size: 14px; }
+.games-table tr.editing td { background: #F7E9EA; }
+.form input[type=date], .form input[type=time] { font: inherit; font-size: 18px; padding: 8px 10px; border: 1px solid #ccc; border-radius: 8px; }

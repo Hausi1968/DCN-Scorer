@@ -7,6 +7,7 @@ import { TEMPLATES, createTeamMatch, startTeamGame, updateTeamGame, teamMatchRes
 import { loadSettings, saveSettings } from './settings.js';
 import { buildBoard, describeFormat, formatStat } from './board-model.js';
 import * as storage from './storage.js';
+import { saveFixture, deleteFixture, upcoming, formatDate } from '../core/fixtures.js';
 import { parseRosterRows, parseCsv, mergeRoster, emptyRoster, playersOfClub } from '../core/roster.js';
 
 const view = document.getElementById('view');
@@ -148,6 +149,7 @@ function showHome() {
     resume,
     h('button', { class: 'btn big primary', onclick: showNewGame }, 'Neues Spiel'),
     h('button', { class: 'btn big primary', onclick: showNewMatch }, 'Neues Ligaspiel'),
+    h('button', { class: 'btn big primary', onclick: () => showFixtures() }, 'Spielplan'),
     h('button', { class: 'btn big', onclick: showRoster }, 'Spieler & Vereine'),
     h('button', { class: 'btn big', onclick: showSettings }, 'Einstellungen')),
     settings.remote.enabled && window.dcn?.remote ? remoteHomeLine() : null);
@@ -620,25 +622,105 @@ function showRoster() {
         h('span', { class: 'chip' }, p.name, p.team ? h('small', {}, ` ${p.team}`) : null)))))));
 }
 
+/** Neue Begegnung anlegen (optional aus einem Spieltag des Spielplans). */
+function createMatchSession(home, away, fixture = null) {
+  if (session) closeSession(); // Vorheriges wird archiviert
+  session = {
+    id: newId('liga'),
+    kind: 'match',
+    fixture: fixture ? { id: fixture.id, date: fixture.date, time: fixture.time, team: fixture.team } : null,
+    match: createTeamMatch({ template: TEMPLATES.dkv, home: { club: home }, away: { club: away } }),
+    activeGame: null,
+  };
+  saveSession();
+}
+
+/** Läuft schon etwas? Dann nachfragen, bevor es ersetzt wird. */
+async function confirmReplaceSession() {
+  if (!session) return true;
+  return ask('Laufendes Spiel bzw. Begegnung beenden?', [{ label: 'Beenden und neu anlegen', value: true, primary: true }],
+    { text: 'Der bisherige Stand bleibt im Archiv gespeichert.' });
+}
+
+// ---------- Spielplan ----------
+const loadFixtures = () => storage.load('fixtures') ?? [];
+const saveFixtures = (l) => storage.save('fixtures', l);
+const todayIso = () => new Date().toLocaleDateString('sv-SE'); // YYYY-MM-DD in Ortszeit
+
+function fixtureLine(f) {
+  return `${formatDate(f.date)}${f.time ? ` ${f.time}` : ''}${f.team ? ` · ${f.team}` : ''} · ${f.home} – ${f.away}`;
+}
+
+function showFixtures(editId = null) {
+  const list = loadFixtures();
+  const roster = loadRoster();
+  const editing = list.find((f) => f.id === editId) ?? null;
+  const ours = '1.DC Neuwerk 1986 e.V.';
+  const fDate = h('input', { type: 'date', value: editing?.date ?? '' });
+  const fTime = h('input', { type: 'time', value: editing?.time ?? '19:30' });
+  const fTeam = h('input', { type: 'text', placeholder: 'z. B. C2 oder E1', value: editing?.team ?? '' });
+  const fHome = h('input', { type: 'text', value: editing?.home ?? ours, list: 'dl-clubs' });
+  const fAway = h('input', { type: 'text', placeholder: 'Gastverein', value: editing?.away ?? '', list: 'dl-clubs' });
+  const swap = () => { [fHome.value, fAway.value] = [fAway.value, fHome.value]; };
+  const save = () => {
+    try {
+      saveFixtures(saveFixture(list, { id: editing?.id, date: fDate.value, time: fTime.value, team: fTeam.value, home: fHome.value, away: fAway.value }));
+    } catch (e) { return toast(e.message); }
+    toast(editing ? 'Spieltag geändert' : 'Spieltag eingetragen');
+    showFixtures();
+  };
+  const del = async (f) => {
+    const ok = await ask('Spieltag löschen?', [{ label: 'Löschen', value: true, primary: true }], { text: fixtureLine(f) });
+    if (ok) { saveFixtures(deleteFixture(loadFixtures(), f.id)); showFixtures(); }
+  };
+  const startFrom = async (f) => {
+    if (!(await confirmReplaceSession())) return;
+    createMatchSession(f.home, f.away, f);
+    showMatch();
+  };
+  const { next, past } = upcoming(list, todayIso());
+  const row = (f) => h('tr', { class: editing?.id === f.id ? 'editing' : '' },
+    h('td', {}, formatDate(f.date), f.time ? ` ${f.time}` : ''),
+    h('td', {}, f.team),
+    h('td', {}, f.home), h('td', {}, f.away),
+    h('td', { class: 'actions' },
+      h('button', { class: 'btn primary', onclick: () => startFrom(f) }, 'Begegnung starten'),
+      h('button', { class: 'btn', onclick: () => showFixtures(f.id) }, 'Ändern'),
+      h('button', { class: 'btn', onclick: () => del(f) }, 'Löschen')));
+  const table = (rows) => h('table', { class: 'games-table' },
+    h('tr', {}, h('th', {}, 'Datum'), h('th', {}, 'Mannschaft'), h('th', {}, 'Heim'), h('th', {}, 'Gast'), h('th', {}, '')), rows.map(row));
+  view.replaceChildren(h('div', { class: 'card fixtures' },
+    h('h2', {}, 'Spielplan'),
+    datalist('dl-clubs', [ours, ...roster.clubs.map((c) => c.name)]),
+    h('h3', {}, editing ? 'Spieltag ändern' : 'Spieltag eintragen'),
+    h('div', { class: 'form' },
+      h('label', {}, 'Datum / Uhrzeit'), h('div', { class: 'row' }, fDate, fTime),
+      h('label', {}, 'Unsere Mannschaft'), fTeam,
+      h('label', {}, 'Heimverein'), fHome,
+      h('label', {}, 'Gastverein'), h('div', { class: 'row' }, fAway, h('button', { class: 'btn', onclick: swap, title: 'Heim und Gast tauschen' }, '⇄ tauschen'))),
+    h('div', { class: 'form-actions' },
+      h('button', { class: 'btn primary big', onclick: save }, editing ? 'Änderung speichern' : 'Spieltag speichern'),
+      editing ? h('button', { class: 'btn big', onclick: () => showFixtures() }, 'Abbrechen') : null,
+      h('button', { class: 'btn big', onclick: showHome }, 'Zurück')),
+    h('h3', {}, 'Nächste Spieltage'),
+    next.length ? table(next) : h('p', { class: 'muted' }, 'keine'),
+    past.length ? [h('h3', {}, 'Vergangene Spieltage'), table(past)] : null));
+}
+
 function showNewMatch() {
   const tpl = TEMPLATES.dkv;
   const roster = loadRoster();
   const clubList = datalist('dl-clubs', roster.clubs.map((c) => c.name));
   const home = h('input', { type: 'text', value: '1.DC Neuwerk 1986 e.V.', list: 'dl-clubs' });
   const away = h('input', { type: 'text', placeholder: 'Gastverein', required: true, list: 'dl-clubs' });
-  const start = () => {
+  const start = async () => {
     if (!home.value.trim() || !away.value.trim()) {
       toast('Bitte Heim- und Gastverein eintragen');
       (home.value.trim() ? away : home).focus();
       return;
     }
-    session = {
-      id: newId('liga'),
-      kind: 'match',
-      match: createTeamMatch({ template: tpl, home: { club: home.value.trim() }, away: { club: away.value.trim() } }),
-      activeGame: null,
-    };
-    saveSession();
+    if (!(await confirmReplaceSession())) return;
+    createMatchSession(home.value.trim(), away.value.trim());
     showMatch();
   };
   view.replaceChildren(h('div', { class: 'card' },
@@ -663,6 +745,7 @@ function showMatch() {
       h('span', {}, m.home.club),
       h('span', { class: 'match-score' }, `${r.points[0]} : ${r.points[1]}`),
       h('span', {}, m.away.club)),
+    session.fixture ? h('p', { class: 'muted' }, `Spieltag ${formatDate(session.fixture.date)}${session.fixture.time ? ` ${session.fixture.time}` : ''}${session.fixture.team ? ` · ${session.fixture.team}` : ''}`) : null,
     r.finished ? h('div', { class: 'result-banner' }, `Endstand · ${resultText}`) : null,
     h('p', {}, `Legs gesamt ${r.legs[0]} : ${r.legs[1]} · ${resultText}`),
     h('table', { class: 'games-table' },
@@ -964,6 +1047,7 @@ function pushRemote() {
       payload.match = { label: session.match.games[session.activeGame].label, points: r.points };
     }
   }
+  payload.prep = remotePrep();
   if (lastNotice) payload.notice = lastNotice;
   if (currentAsk) {
     payload.question = { title: currentAsk.title, text: currentAsk.text ?? null, cancel: currentAsk.cancel, options: currentAsk.options };
@@ -971,7 +1055,102 @@ function pushRemote() {
   window.dcn.remote.update(payload);
 }
 
+/** Daten für Spielplan und Aufstellung am Handy. */
+function remotePrep() {
+  const roster = loadRoster();
+  const players = {};
+  for (const p of roster.players) (players[p.club] ??= []).push(p.team ? `${p.name}|${p.team}` : p.name);
+  const prep = {
+    today: todayIso(),
+    fixtures: loadFixtures(),
+    clubs: roster.clubs.map((c) => c.name),
+    players,
+    busy: Boolean(session && session.kind !== 'match'),
+    match: null,
+  };
+  if (session?.kind === 'match') {
+    const m = session.match;
+    const pick = (club) => playersOfClub(roster, club).map((p) => p.name);
+    prep.match = {
+      id: session.id,
+      home: m.home.club,
+      away: m.away.club,
+      fixture: session.fixture,
+      homePlayers: pick(m.home.club),
+      awayPlayers: pick(m.away.club),
+      blocks: matchBlocks(m).map((b) => ({
+        label: b.label,
+        type: b.type,
+        games: b.games.map((i) => ({
+          i, label: m.games[i].label, homePlayers: m.games[i].homePlayers, awayPlayers: m.games[i].awayPlayers,
+          starter: m.games[i].game ? m.games[i].game.bullWinner : (m.games[i].starter ?? null), started: Boolean(m.games[i].game),
+        })),
+      })),
+    };
+  }
+  return prep;
+}
+
+/** Nach einer Änderung vom Handy die passende Ansicht am Scorer neu zeichnen. */
+function refreshAfterRemote() {
+  if (view.querySelector('.match-head')) showMatch();
+  else if (view.querySelector('.fixtures')) showFixtures();
+  else if (view.querySelector('.home')) showHome();
+  else pushRemote();
+}
+
+function onRemotePrepCommand(cmd) {
+  try {
+    if (cmd.type === 'fixture:save') {
+      saveFixtures(saveFixture(loadFixtures(), cmd.fixture ?? {}));
+      toast('Spielplan geändert (vom Handy)');
+    } else if (cmd.type === 'fixture:delete') {
+      saveFixtures(deleteFixture(loadFixtures(), String(cmd.id)));
+      toast('Spieltag gelöscht (vom Handy)');
+    } else if (cmd.type === 'match:create') {
+      if (session) return toast('Am Scorer läuft noch ein Spiel oder eine Begegnung – dort erst beenden.');
+      const f = loadFixtures().find((x) => x.id === cmd.fixtureId) ?? null;
+      const home = String(f?.home ?? cmd.home ?? '').trim();
+      const away = String(f?.away ?? cmd.away ?? '').trim();
+      if (!home || !away) return toast('Bitte Heim- und Gastverein eintragen.');
+      createMatchSession(home, away, f);
+      toast(`Begegnung ${home} – ${away} angelegt (vom Handy)`);
+      if (view.querySelector('.home')) return showMatch();
+    } else if (cmd.type === 'lineup:save') {
+      if (session?.kind !== 'match' || session.id !== cmd.matchId) return toast('Diese Begegnung ist am Scorer nicht mehr offen.');
+      const m = session.match;
+      const block = matchBlocks(m)[cmd.block];
+      if (!block) return;
+      const rows = (cmd.rows ?? []).filter((r) => block.games.includes(r.i) && !m.games[r.i].game);
+      const names = (a, n) => Array.from({ length: n }, (_, k) => String(a?.[k] ?? '').trim().slice(0, 60));
+      const done = block.games.filter((i) => m.games[i].game).map((i) => ({ label: m.games[i].label, homePlayers: m.games[i].homePlayers, awayPlayers: m.games[i].awayPlayers }));
+      const entries = rows.map((r) => {
+        const n = m.games[r.i].type === 'double' ? 2 : 1;
+        return { r, n, label: m.games[r.i].label, homePlayers: names(r.homePlayers, n), awayPlayers: names(r.awayPlayers, n) };
+      });
+      const msgs = blockDuplicates([...done, ...entries]);
+      if (msgs.length) return toast(msgs.join(' '));
+      let next = m;
+      for (const e of entries) {
+        next = setLineup(next, e.r.i, {
+          homePlayers: e.homePlayers.map((x, k) => x || `Heim ${k + 1}`),
+          awayPlayers: e.awayPlayers.map((x, k) => x || `Gast ${k + 1}`),
+          starter: e.r.starter === 0 || e.r.starter === 1 ? e.r.starter : null,
+        });
+      }
+      session.match = next;
+      saveSession();
+      toast(`Aufstellung ${block.label} gespeichert (vom Handy)`);
+    } else return;
+  } catch (e) {
+    if (e instanceof InputError) return toast(e.message);
+    throw e;
+  }
+  refreshAfterRemote();
+}
+
 function onRemoteCommand(cmd) {
+  if (cmd.type.includes(':')) return onRemotePrepCommand(cmd);
   if (cmd.type === 'answer') {
     if (!currentAsk) return;
     const opt = currentAsk.options.find((o) => o.value === cmd.value);

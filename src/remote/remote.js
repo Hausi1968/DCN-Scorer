@@ -6,6 +6,12 @@ let state = null;
 let entry = '';
 let es = null;
 let seenNotice = null;
+let tab = localStorage.getItem('dcn-remote-tab') || 'eingabe';
+let dirty = false;      // Formular wird gerade bearbeitet: nicht überschreiben
+let editFixture = null; // id des Spieltags, der geändert wird
+let prepKey = '';       // zuletzt gezeichnete Daten (Spielplan/Aufstellung)
+const WD = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+const fmtDate = (iso) => { const [y, m, d] = iso.split('-').map(Number); return `${WD[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]} ${String(d).padStart(2, '0')}.${String(m).padStart(2, '0')}.`; };
 
 function h(tag, attrs = {}, ...children) {
   const el = document.createElement(tag);
@@ -20,7 +26,8 @@ function h(tag, attrs = {}, ...children) {
 }
 
 function toast(t) {
-  const el = h('div', { class: 'toast' }, t);
+  document.querySelectorAll('.toast').forEach((x) => x.remove());
+  const el = h('div', { class: 'toast' }, t.replace(' (vom Handy)', ''));
   document.body.append(el);
   setTimeout(() => el.remove(), 2200);
 }
@@ -89,9 +96,9 @@ function ok() {
   send({ type: 'visit', score });
 }
 
-function render() {
+function renderInput() {
   if (!state || state.kind !== 'game') {
-    app.replaceChildren(h('div', { class: 'msg' }, state?.message || 'Am Scorer läuft gerade kein Spiel. Starte dort ein Spiel, dann geht es hier weiter.'));
+    body.replaceChildren(h('div', { class: 'msg' }, state?.message || 'Am Scorer läuft gerade kein Spiel. Starte dort ein Spiel, dann geht es hier weiter.'));
   } else {
     const sides = h('div', { class: 'sides' }, state.sides.map((s) => h('div', { class: `side${s.active ? ' active' : ''}` },
       h('div', { class: 'n' }, s.name),
@@ -114,8 +121,11 @@ function render() {
         h('div', { class: 'quick' }, [26, 41, 45, 60, 81, 85, 100, 140].map((v) => h('button', { onclick: () => { entry = String(v); ok(); } }, v))));
     }
     parts.push(h('button', { class: 'big red', onclick: () => send({ type: 'undo' }) }, 'Rückgängig'));
-    app.replaceChildren(...parts.filter(Boolean));
+    body.replaceChildren(...parts.filter(Boolean));
   }
+}
+
+function renderQuestion() {
   document.querySelector('.overlay')?.remove();
   if (state?.question) {
     const q = state.question;
@@ -126,6 +136,124 @@ function render() {
         q.options.map((o) => h('button', { class: o.primary ? 'primary' : '', onclick: () => send({ type: 'answer', value: o.value }) }, o.label)),
         q.cancel ? h('button', { onclick: () => send({ type: 'answer', value: null }) }, 'Abbrechen') : null))));
   }
+}
+
+const body = h('div', { class: 'body' });
+const fill = (...items) => body.replaceChildren(...items.flat(Infinity).filter((x) => x !== null && x !== undefined && x !== false));
+
+function setTab(t) {
+  tab = t;
+  localStorage.setItem('dcn-remote-tab', t);
+  dirty = false; editFixture = null; prepKey = '';
+  render();
+}
+
+function render() {
+  const tabs = h('nav', { class: 'tabs' }, [['eingabe', 'Eingabe'], ['spielplan', 'Spielplan'], ['aufstellung', 'Aufstellung']]
+    .map(([k, l]) => h('button', { class: tab === k ? 'on' : '', onclick: () => setTab(k) }, l)));
+  if (!app.contains(body) || !app.querySelector('nav.tabs')) app.replaceChildren(tabs, body);
+  else app.querySelector('nav.tabs').replaceWith(tabs);
+  if (tab === 'eingabe') renderInput();
+  else {
+    const key = JSON.stringify([tab, state?.prep, editFixture]);
+    if (!dirty && key !== prepKey) { prepKey = key; tab === 'spielplan' ? renderFixtures() : renderLineup(); }
+  }
+  renderQuestion();
+}
+
+const markDirty = (el) => { el.addEventListener('input', () => { dirty = true; }); el.addEventListener('change', () => { dirty = true; }); return el; };
+const field = (label, el) => h('label', { class: 'fld' }, h('span', {}, label), markDirty(el));
+
+function clubDatalist(prep) {
+  return h('datalist', { id: 'r-clubs' }, [...new Set(['1.DC Neuwerk 1986 e.V.', ...(prep?.clubs ?? [])])].map((c) => h('option', { value: c })));
+}
+
+function renderFixtures() {
+  const prep = state?.prep;
+  if (!prep) return body.replaceChildren(h('div', { class: 'msg' }, 'Warte auf Daten vom Scorer …'));
+  const f = prep.fixtures.find((x) => x.id === editFixture) ?? null;
+  const date = h('input', { type: 'date', value: f?.date ?? '' });
+  const time = h('input', { type: 'time', value: f?.time ?? '19:30' });
+  const team = h('input', { type: 'text', placeholder: 'C2 / E1', value: f?.team ?? '' });
+  const home = h('input', { type: 'text', list: 'r-clubs', value: f?.home ?? '1.DC Neuwerk 1986 e.V.' });
+  const away = h('input', { type: 'text', list: 'r-clubs', placeholder: 'Gastverein', value: f?.away ?? '' });
+  const save = () => {
+    dirty = false; editFixture = null; prepKey = '';
+    send({ type: 'fixture:save', fixture: { id: f?.id, date: date.value, time: time.value, team: team.value, home: home.value, away: away.value } });
+  };
+  const next = prep.fixtures.filter((x) => x.date >= prep.today);
+  const past = prep.fixtures.filter((x) => x.date < prep.today).reverse().slice(0, 5);
+  const item = (x) => h('div', { class: `fx${x.id === editFixture ? ' on' : ''}` },
+    h('div', {}, h('b', {}, fmtDate(x.date)), x.time ? ` ${x.time}` : '', x.team ? ` · ${x.team}` : ''),
+    h('div', {}, `${x.home} – ${x.away}`),
+    h('div', { class: 'fx-actions' },
+      h('button', { onclick: () => { editFixture = x.id; dirty = false; prepKey = ''; render(); } }, 'Ändern'),
+      !prep.match && !prep.busy ? h('button', { class: 'primary', onclick: () => { send({ type: 'match:create', fixtureId: x.id }); setTab('aufstellung'); } }, 'Begegnung anlegen') : null,
+      h('button', { onclick: () => { if (confirm(`Spieltag löschen?\n${fmtDate(x.date)} ${x.home} – ${x.away}`)) send({ type: 'fixture:delete', id: x.id }); } }, 'Löschen')));
+  fill(
+    clubDatalist(prep),
+    h('div', { class: 'card' },
+      h('h3', {}, f ? 'Spieltag ändern' : 'Spieltag eintragen'),
+      field('Datum', date), field('Uhrzeit', time), field('Unsere Mannschaft', team), field('Heimverein', home), field('Gastverein', away),
+      h('div', { class: 'row2' },
+        h('button', { onclick: () => { [home.value, away.value] = [away.value, home.value]; dirty = true; } }, '⇄ Heim/Gast tauschen'),
+        h('button', { class: 'primary', onclick: save }, f ? 'Änderung speichern' : 'Speichern')),
+      f ? h('button', { onclick: () => { editFixture = null; dirty = false; prepKey = ''; render(); } }, 'Abbrechen') : null),
+    h('h3', {}, 'Nächste Spieltage'),
+    next.length ? next.map(item) : h('p', { class: 'muted' }, 'keine'),
+    past.length ? [h('h3', {}, 'Vergangene'), past.map(item)] : null);
+}
+
+function playerField(value, names, placeholder) {
+  const input = markDirty(h('input', { type: 'text', value: value ?? '', placeholder }));
+  if (!names.length) return { el: input, input };
+  const sel = h('select', {}, h('option', { value: '' }, '▾'), names.map((n) => h('option', { value: n }, n)));
+  sel.addEventListener('change', () => { if (sel.value) { input.value = sel.value; dirty = true; } sel.value = ''; });
+  return { el: h('div', { class: 'pf' }, input, sel), input };
+}
+
+function renderLineup() {
+  const prep = state?.prep;
+  if (!prep) return body.replaceChildren(h('div', { class: 'msg' }, 'Warte auf Daten vom Scorer …'));
+  const m = prep.match;
+  if (!m) {
+    if (prep.busy) return body.replaceChildren(h('div', { class: 'msg' }, 'Am Scorer läuft gerade ein Einzelspiel. Danach kannst du hier eine Begegnung anlegen.'));
+    const next = prep.fixtures.filter((x) => x.date >= prep.today);
+    const home = markDirty(h('input', { type: 'text', list: 'r-clubs', value: '1.DC Neuwerk 1986 e.V.' }));
+    const away = markDirty(h('input', { type: 'text', list: 'r-clubs', placeholder: 'Gastverein' }));
+    return fill(clubDatalist(prep),
+      h('div', { class: 'msg small' }, 'Noch keine Begegnung offen.'),
+      next.length ? h('div', { class: 'card' }, h('h3', {}, 'Aus dem Spielplan'),
+        next.slice(0, 6).map((x) => h('button', { class: 'wide', onclick: () => send({ type: 'match:create', fixtureId: x.id }) }, `${fmtDate(x.date)} · ${x.home} – ${x.away}`))) : null,
+      h('div', { class: 'card' }, h('h3', {}, 'Oder frei anlegen'),
+        h('label', { class: 'fld' }, h('span', {}, 'Heimverein'), home),
+        h('label', { class: 'fld' }, h('span', {}, 'Gastverein'), away),
+        h('button', { class: 'primary wide', onclick: () => { dirty = false; send({ type: 'match:create', home: home.value, away: away.value }); } }, 'Begegnung anlegen')));
+  }
+  const blocks = m.blocks.map((b, bi) => {
+    const rows = b.games.map((g) => {
+      const n = b.type === 'double' ? 2 : 1;
+      if (g.started) return { g, view: h('div', { class: 'lg started' }, h('b', {}, g.label), ` ${(g.homePlayers ?? []).join(' / ')} – ${(g.awayPlayers ?? []).join(' / ')} (läuft)`) };
+      const hp = Array.from({ length: n }, (_, k) => playerField(g.homePlayers?.[k], m.homePlayers, `Heim ${k + 1}`));
+      const ap = Array.from({ length: n }, (_, k) => playerField(g.awayPlayers?.[k], m.awayPlayers, `Gast ${k + 1}`));
+      const st = markDirty(h('select', {}, h('option', { value: '' }, 'Anwurf: Ausbullen'), h('option', { value: '0' }, 'Anwurf: Heim'), h('option', { value: '1' }, 'Anwurf: Gast')));
+      st.value = g.starter === 0 || g.starter === 1 ? String(g.starter) : '';
+      return { g, hp, ap, st, view: h('div', { class: 'lg' }, h('b', {}, g.label),
+        h('div', { class: 'lg-side' }, h('small', {}, 'Heim'), hp.map((x) => x.el)),
+        h('div', { class: 'lg-side' }, h('small', {}, 'Gast'), ap.map((x) => x.el)), st) };
+    });
+    const save = () => {
+      dirty = false; prepKey = '';
+      send({ type: 'lineup:save', matchId: m.id, block: bi, rows: rows.filter((r) => r.hp).map((r) => ({
+        i: r.g.i, homePlayers: r.hp.map((x) => x.input.value), awayPlayers: r.ap.map((x) => x.input.value), starter: r.st.value === '' ? null : Number(r.st.value),
+      })) });
+    };
+    return h('div', { class: 'card' }, h('h3', {}, b.label), rows.map((r) => r.view),
+      rows.some((r) => r.hp) ? h('button', { class: 'primary wide', onclick: save }, `${b.label} speichern`) : null);
+  });
+  fill(
+    h('div', { class: 'mh' }, h('b', {}, `${m.home} – ${m.away}`), m.fixture ? h('div', { class: 'muted' }, `Spieltag ${fmtDate(m.fixture.date)}${m.fixture.team ? ` · ${m.fixture.team}` : ''}`) : null),
+    blocks);
 }
 
 if (pin) connect(); else renderLogin();
