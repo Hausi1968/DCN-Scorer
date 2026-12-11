@@ -1,6 +1,6 @@
 // Oberfläche des Scorers: Start, Spiel einrichten, Zählen, Begegnung, Einstellungen.
 import { gameHighlights, teamMatchHighlights, describeHighlight } from '../core/highlights.js';
-import { createGame, addVisit, undo, editVisit, previewVisit, computeState, swapStarter, InputError } from '../core/x01.js';
+import { createGame, addVisit, undo, editVisit, previewVisit, computeState, swapStarter, renamePlayers, InputError } from '../core/x01.js';
 import { isFinishable } from '../core/darts.js';
 import { STAT_KEYS, STAT_LABELS, computeStats } from '../core/stats.js';
 import { TEMPLATES, createTeamMatch, startTeamGame, updateTeamGame, teamMatchResult, matchBlocks, setLineup, setStarter, blockDuplicates, blockEntries } from '../core/team-match.js';
@@ -128,6 +128,51 @@ function askNumber(title, initial) {
   });
 }
 
+/** Spielernamen einer Seite eingeben/ändern (freiwillig). Liefert Namen oder null. */
+function askNames(title, current, candidates) {
+  return new Promise((resolve) => {
+    const inputs = current.map((n, k) => h('input', { type: 'text', value: /^(Heim|Gast|Spieler|Partner) \d$/.test(n) ? '' : n, placeholder: n }));
+    const close = (val) => { modal.hidden = true; modal.replaceChildren(); resolve(val); };
+    const ok = () => close(inputs.map((x) => x.value));
+    for (const x of inputs) x.addEventListener('keydown', (e) => { if (e.key === 'Enter') ok(); if (e.key === 'Escape') close(null); });
+    modal.replaceChildren(h('div', { class: 'dialog names-dialog' },
+      h('h3', {}, title),
+      h('p', { class: 'muted' }, 'Freiwillig – leer lassen ist in Ordnung.'),
+      h('div', { class: 'form names' }, inputs.map((x) => withPicker(x, ...candidates))),
+      h('div', { class: 'choices' },
+        h('button', { class: 'btn primary', onclick: ok }, 'Übernehmen'),
+        h('button', { class: 'btn', onclick: () => close(null) }, 'Abbrechen'))));
+    modal.hidden = false;
+    inputs[0].focus();
+  });
+}
+
+/** Namen am Spielbildschirm eintragen/ändern – jederzeit, auch während des Spiels. */
+async function editSideNames(side) {
+  const game = currentGame();
+  const roster = loadRoster();
+  const club = session.kind === 'match' ? (side === 0 ? session.match.home.club : session.match.away.club) : null;
+  const candidates = club ? pickList(roster, club) : [roster.players, { groupByClub: true }];
+  const names = await askNames(`Spieler: ${game.sides[side].name}`, game.sides[side].players, candidates);
+  if (!names) return;
+  if (session.kind === 'match') {
+    const i = session.activeGame;
+    const slot = session.match.games[i];
+    const other = side === 0 ? slot.awayPlayers : slot.homePlayers;
+    const entry = { label: slot.label, homePlayers: side === 0 ? names : other, awayPlayers: side === 1 ? names : other };
+    const msgs = blockDuplicates([...blockEntries(session.match, i).filter((e) => e.homePlayers), entry]);
+    if (msgs.length) return toast(msgs.join(' '));
+  }
+  const next = renamePlayers(game, side, names);
+  setCurrentGame(next);
+  if (session.kind === 'match') {
+    const i = session.activeGame;
+    session.match.games[i] = { ...session.match.games[i], homePlayers: next.sides[0].players, awayPlayers: next.sides[1].players };
+    saveSession();
+  }
+  showGame();
+}
+
 // ---------- Navigation ----------
 
 document.querySelectorAll('[data-nav]').forEach((b) =>
@@ -251,9 +296,11 @@ function showGame() {
     shortLegDarts: settings.shortLegDarts,
   });
 
-  const panels = board.sides.map((s) => h('section', { class: `player ${s.active ? 'active' : ''}` },
+  const panels = board.sides.map((s, idx) => h('section', { class: `player ${s.active ? 'active' : ''}` },
     h('div', { class: 'name' }, h('span', {}, s.name), s.starter ? h('span', { title: 'Anwurf in diesem Leg' }, h('span', { class: 'dot' })) : null),
-    h('div', { class: 'thrower' }, s.active && s.players.length > 1 ? `Am Board: ${board.playerToThrow}` : s.players.length > 1 ? s.players.join(' / ') : ''),
+    h('div', { class: 'thrower' },
+      h('span', {}, s.active && s.players.length > 1 ? `Am Board: ${board.playerToThrow}` : s.name === s.players.join(' / ') ? '' : s.players.join(' / ')),
+      h('button', { class: 'btn edit-names', title: 'Spielernamen eintragen oder ändern (freiwillig)', onclick: () => editSideNames(idx) }, '✎ Namen')),
     h('div', { class: 'remaining' }, s.remaining ?? (s.winner ? 'Sieg' : '')),
     h('div', { class: 'score-line' },
       game.config.setsBestOf > 1 ? h('span', {}, `Sets ${s.sets}`) : null,
@@ -763,13 +810,8 @@ function showMatch() {
             h('td', {}, slot.label),
             h('td', { class: g.winner === 0 ? 'win' : '' }, names(slot.homePlayers)),
             h('td', { class: g.winner === 1 ? 'win' : '' }, names(slot.awayPlayers)),
-            h('td', {}, planned
-              ? h('button', {
-                class: 'btn starter-toggle',
-                title: 'Antippen: Anwurf wechseln',
-                onclick: (e) => { e.stopPropagation(); toggleStarter(i); },
-              }, (starter ?? 0) === 0 ? '◀ Heim' : 'Gast ▶')
-              : starter === 0 ? 'Heim' : 'Gast'),
+            h('td', {}, starter === 1 ? 'Gast' : 'Heim'),
+
             h('td', {}, g.legs ? `${g.legs[0]} : ${g.legs[1]}` : ''),
             h('td', {}, planned && slot.homePlayers ? 'aufgestellt' : g.status));
         }),
@@ -832,18 +874,11 @@ function showLineup(bi) {
         h('td', {}, h('b', {}, r.slot.label)),
         h('td', {}, h('div', { class: 'stack' }, r.home.map((x) => withPicker(x, ...pickList(roster, m.home.club))))),
         h('td', {}, h('div', { class: 'stack' }, r.away.map((x) => withPicker(x, ...pickList(roster, m.away.club)))))))),
-    h('p', { class: 'muted' }, 'Namen sind freiwillig. Den Anwurf legst du in der Übersicht fest.'),
+    h('p', { class: 'muted' }, 'Namen sind freiwillig und lassen sich auch im Spiel über „✎ Namen“ ändern. Den Anwurf tauschst du im Spiel mit dem roten Pfeil-Knopf.'),
     h('div', { class: 'form-actions' },
       h('button', { class: 'btn primary big', onclick: save }, 'Aufstellung speichern'),
       h('button', { class: 'btn big', onclick: showMatch }, 'Zurück'))));
   rows[0]?.home[0].focus();
-}
-
-function toggleStarter(i) {
-  const cur = session.match.games[i].starter ?? 0;
-  session.match = setStarter(session.match, i, cur === 0 ? 1 : 0);
-  saveSession();
-  showMatch();
 }
 
 /** Spiel der Begegnung öffnen bzw. sofort starten – Namen aus der Aufstellung (freiwillig), Anwurf aus der Übersicht. */

@@ -38,6 +38,20 @@ export function createGame({ sides, config = {}, bullWinner = 0 }) {
 }
 
 /**
+ * Spielernamen einer Seite ändern (jederzeit, auch während des Spiels – Namen sind freiwillig).
+ * Ist der Seitenname nur aus den Spielernamen gebildet (Einzelspiel), wird er mit angepasst.
+ */
+export function renamePlayers(game, side, names) {
+  const old = game.sides[side];
+  if (!old) throw new InputError('Diese Seite gibt es nicht.');
+  if (!Array.isArray(names) || names.length !== old.players.length) throw new InputError('Anzahl der Spieler passt nicht.');
+  const players = names.map((n, k) => String(n ?? '').trim().slice(0, 60) || old.players[k]);
+  const autoName = old.name === old.players.join(' / ');
+  const sides = game.sides.map((s, i) => (i === side ? { ...s, players, name: autoName ? players.join(' / ') : s.name } : s));
+  return { ...game, sides };
+}
+
+/**
  * Wer beginnt ein Leg? Erstes Leg: Ausbullen, danach immer abwechselnd.
  * Wurde der Anwurf in einem Leg nachträglich geändert, wechselt es ab dort weiter ab.
  */

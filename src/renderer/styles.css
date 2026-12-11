@@ -218,3 +218,6 @@ input.dup { border: 2px solid var(--red) !important; background: #FBECEC; }
 .games-table td.actions .btn { padding: 6px 10px; font-size: 14px; }
 .games-table tr.editing td { background: #F7E9EA; }
 .form input[type=date], .form input[type=time] { font: inherit; font-size: 18px; padding: 8px 10px; border: 1px solid #ccc; border-radius: 8px; }
+.player .thrower { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.player .edit-names { padding: 2px 10px; font-size: 14px; background: transparent; border: 1px dashed #aaa; }
+.names-dialog .form.names { grid-template-columns: 1fr; max-width: none; }

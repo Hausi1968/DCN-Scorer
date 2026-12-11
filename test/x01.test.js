@@ -145,3 +145,15 @@ test('Anwurf in einem späteren Leg tauschen, danach weiter abwechselnd', () => 
   g = addVisit(g, { score: 40, darts: 1 });
   assert.equal(computeState(g).currentLeg.starter, 1, 'Leg 3 wechselt wieder');
 });
+
+test('Spielernamen nachträglich ändern', async () => {
+  const { createGame, addVisit, renamePlayers, computeState } = await import('../src/core/x01.js');
+  let g = createGame({ sides: [{ players: ['Spieler 1'] }, { name: 'Gastverein', players: ['Gast 1'] }] });
+  g = addVisit(g, { score: 60 });
+  g = renamePlayers(g, 0, ['Anna']);
+  g = renamePlayers(g, 1, ['']);
+  assert.equal(g.sides[0].name, 'Anna');
+  assert.equal(g.sides[1].name, 'Gastverein');
+  assert.equal(g.sides[1].players[0], 'Gast 1');
+  assert.equal(computeState(g).currentLeg.visits[0].playerName, 'Anna');
+});
