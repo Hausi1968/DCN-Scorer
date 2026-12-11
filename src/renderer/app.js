@@ -1030,7 +1030,7 @@ function remoteInfoLines(res) {
     info.reachable?.some((x) => x === false) ? h('div', { class: 'bad' },
       'Der Rechner lässt keine Verbindungen aus dem Netz zu. Am Mac: Systemeinstellungen → Datenschutz & Sicherheit → Lokales Netzwerk → Electron bzw. Terminal erlauben, danach neu starten. Unter Windows: Firewall-Abfrage „Zugriff zulassen“ für private Netzwerke bestätigen.') : null,
     h('div', {}, 'PIN: ', h('b', { class: 'pin' }, info.pin), ` · verbundene Geräte: ${info.clients}`),
-  ];
+  ].filter(Boolean);
 }
 
 function remoteHomeLine() {
@@ -1076,6 +1076,7 @@ function remotePrep() {
     today: todayIso(),
     fixtures: loadFixtures(),
     clubs: roster.clubs.map((c) => c.name),
+    teams: [...new Set(roster.clubs.flatMap((c) => c.teams))],
     players,
     busy: Boolean(session && session.kind !== 'match'),
     match: null,

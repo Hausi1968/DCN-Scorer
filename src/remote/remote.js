@@ -162,11 +162,33 @@ function render() {
 }
 
 const markDirty = (el) => { el.addEventListener('input', () => { dirty = true; }); el.addEventListener('change', () => { dirty = true; }); return el; };
+const group = (label, c) => h('div', { class: 'fld' }, h('span', {}, label), c.el);
 const field = (label, el) => h('label', { class: 'fld' }, h('span', {}, label), markDirty(el));
 
-function clubDatalist(prep) {
-  return h('datalist', { id: 'r-clubs' }, [...new Set(['1.DC Neuwerk 1986 e.V.', ...(prep?.clubs ?? [])])].map((c) => h('option', { value: c })));
+const OWN_CLUB = '1.DC Neuwerk 1986 e.V.';
+const OTHER = '\u0000other';
+
+/** Auswahlliste (echtes Dropdown) mit Eintrag „anderer …“ für freie Eingabe. */
+function choiceField(value, options, placeholder, otherLabel = '✎ anderer Name …') {
+  const opts = [...new Set(options.filter(Boolean))];
+  const input = markDirty(h('input', { type: 'text', value: value ?? '', placeholder }));
+  if (!opts.length) return { el: input, get value() { return input.value.trim(); }, set value(v) { input.value = v; } };
+  const free = Boolean(value) && !opts.includes(value);
+  const sel = markDirty(h('select', {},
+    h('option', { value: '' }, `– ${placeholder} wählen –`),
+    opts.map((o) => h('option', { value: o }, o)),
+    h('option', { value: OTHER }, otherLabel)));
+  sel.value = free ? OTHER : (value ?? '');
+  const sync = () => { input.hidden = sel.value !== OTHER; if (!input.hidden) input.focus(); };
+  sel.addEventListener('change', sync);
+  input.hidden = sel.value !== OTHER;
+  return {
+    el: h('div', { class: 'cf' }, sel, input),
+    get value() { return sel.value === OTHER ? input.value.trim() : sel.value; },
+    set value(v) { if (opts.includes(v)) { sel.value = v; } else if (v) { sel.value = OTHER; input.value = v; } else sel.value = ''; input.hidden = sel.value !== OTHER; },
+  };
 }
+const clubOptions = (prep) => [OWN_CLUB, ...(prep?.clubs ?? [])];
 
 function renderFixtures() {
   const prep = state?.prep;
@@ -174,9 +196,9 @@ function renderFixtures() {
   const f = prep.fixtures.find((x) => x.id === editFixture) ?? null;
   const date = h('input', { type: 'date', value: f?.date ?? '' });
   const time = h('input', { type: 'time', value: f?.time ?? '19:30' });
-  const team = h('input', { type: 'text', placeholder: 'C2 / E1', value: f?.team ?? '' });
-  const home = h('input', { type: 'text', list: 'r-clubs', value: f?.home ?? '1.DC Neuwerk 1986 e.V.' });
-  const away = h('input', { type: 'text', list: 'r-clubs', placeholder: 'Gastverein', value: f?.away ?? '' });
+  const team = choiceField(f?.team ?? '', prep.teams ?? [], 'Mannschaft', '✎ andere Mannschaft …');
+  const home = choiceField(f?.home ?? OWN_CLUB, clubOptions(prep), 'Heimverein', '✎ anderer Verein …');
+  const away = choiceField(f?.away ?? '', clubOptions(prep), 'Gastverein', '✎ anderer Verein …');
   const save = () => {
     dirty = false; editFixture = null; prepKey = '';
     send({ type: 'fixture:save', fixture: { id: f?.id, date: date.value, time: time.value, team: team.value, home: home.value, away: away.value } });
@@ -191,10 +213,9 @@ function renderFixtures() {
       !prep.match && !prep.busy ? h('button', { class: 'primary', onclick: () => { send({ type: 'match:create', fixtureId: x.id }); setTab('aufstellung'); } }, 'Begegnung anlegen') : null,
       h('button', { onclick: () => { if (confirm(`Spieltag löschen?\n${fmtDate(x.date)} ${x.home} – ${x.away}`)) send({ type: 'fixture:delete', id: x.id }); } }, 'Löschen')));
   fill(
-    clubDatalist(prep),
     h('div', { class: 'card' },
       h('h3', {}, f ? 'Spieltag ändern' : 'Spieltag eintragen'),
-      field('Datum', date), field('Uhrzeit', time), field('Unsere Mannschaft', team), field('Heimverein', home), field('Gastverein', away),
+      field('Datum', date), field('Uhrzeit', time), group('Unsere Mannschaft', team), group('Heimverein', home), group('Gastverein', away),
       h('div', { class: 'row2' },
         h('button', { onclick: () => { [home.value, away.value] = [away.value, home.value]; dirty = true; } }, '⇄ Heim/Gast tauschen'),
         h('button', { class: 'primary', onclick: save }, f ? 'Änderung speichern' : 'Speichern')),
@@ -205,11 +226,7 @@ function renderFixtures() {
 }
 
 function playerField(value, names, placeholder) {
-  const input = markDirty(h('input', { type: 'text', value: value ?? '', placeholder }));
-  if (!names.length) return { el: input, input };
-  const sel = h('select', {}, h('option', { value: '' }, '▾'), names.map((n) => h('option', { value: n }, n)));
-  sel.addEventListener('change', () => { if (sel.value) { input.value = sel.value; dirty = true; } sel.value = ''; });
-  return { el: h('div', { class: 'pf' }, input, sel), input };
+  return choiceField(value, names, placeholder, '✎ anderer Spieler …');
 }
 
 function renderLineup() {
@@ -219,15 +236,14 @@ function renderLineup() {
   if (!m) {
     if (prep.busy) return body.replaceChildren(h('div', { class: 'msg' }, 'Am Scorer läuft gerade ein Einzelspiel. Danach kannst du hier eine Begegnung anlegen.'));
     const next = prep.fixtures.filter((x) => x.date >= prep.today);
-    const home = markDirty(h('input', { type: 'text', list: 'r-clubs', value: '1.DC Neuwerk 1986 e.V.' }));
-    const away = markDirty(h('input', { type: 'text', list: 'r-clubs', placeholder: 'Gastverein' }));
-    return fill(clubDatalist(prep),
+    const home = choiceField(OWN_CLUB, clubOptions(prep), 'Heimverein', '✎ anderer Verein …');
+    const away = choiceField('', clubOptions(prep), 'Gastverein', '✎ anderer Verein …');
+    return fill(
       h('div', { class: 'msg small' }, 'Noch keine Begegnung offen.'),
       next.length ? h('div', { class: 'card' }, h('h3', {}, 'Aus dem Spielplan'),
         next.slice(0, 6).map((x) => h('button', { class: 'wide', onclick: () => send({ type: 'match:create', fixtureId: x.id }) }, `${fmtDate(x.date)} · ${x.home} – ${x.away}`))) : null,
       h('div', { class: 'card' }, h('h3', {}, 'Oder frei anlegen'),
-        h('label', { class: 'fld' }, h('span', {}, 'Heimverein'), home),
-        h('label', { class: 'fld' }, h('span', {}, 'Gastverein'), away),
+        group('Heimverein', home), group('Gastverein', away),
         h('button', { class: 'primary wide', onclick: () => { dirty = false; send({ type: 'match:create', home: home.value, away: away.value }); } }, 'Begegnung anlegen')));
   }
   const blocks = m.blocks.map((b, bi) => {
@@ -243,7 +259,7 @@ function renderLineup() {
     const save = () => {
       dirty = false; prepKey = '';
       send({ type: 'lineup:save', matchId: m.id, block: bi, rows: rows.filter((r) => r.hp).map((r) => ({
-        i: r.g.i, homePlayers: r.hp.map((x) => x.input.value), awayPlayers: r.ap.map((x) => x.input.value)
+        i: r.g.i, homePlayers: r.hp.map((x) => x.value), awayPlayers: r.ap.map((x) => x.value)
       })) });
     };
     return h('div', { class: 'card' }, h('h3', {}, b.label), rows.map((r) => r.view),

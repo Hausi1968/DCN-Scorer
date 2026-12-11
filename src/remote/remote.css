@@ -55,5 +55,6 @@ input, select { font: inherit; font-size: 17px; padding: 8px; border: 1px solid 
 .lg.started { color: #777; }
 .lg-side { display: flex; flex-direction: column; gap: 4px; }
 .lg-side small { color: #777; }
-.pf { display: grid; grid-template-columns: 1fr 52px; gap: 4px; }
-.pf select { padding: 8px 2px; }
+.cf { display: grid; gap: 4px; }
+.cf select { width: 100%; }
+.cf input[hidden] { display: none; }
