@@ -236,16 +236,14 @@ function renderLineup() {
       if (g.started) return { g, view: h('div', { class: 'lg started' }, h('b', {}, g.label), ` ${(g.homePlayers ?? []).join(' / ')} – ${(g.awayPlayers ?? []).join(' / ')} (läuft)`) };
       const hp = Array.from({ length: n }, (_, k) => playerField(g.homePlayers?.[k], m.homePlayers, `Heim ${k + 1}`));
       const ap = Array.from({ length: n }, (_, k) => playerField(g.awayPlayers?.[k], m.awayPlayers, `Gast ${k + 1}`));
-      const st = markDirty(h('select', {}, h('option', { value: '' }, 'Anwurf: Ausbullen'), h('option', { value: '0' }, 'Anwurf: Heim'), h('option', { value: '1' }, 'Anwurf: Gast')));
-      st.value = g.starter === 0 || g.starter === 1 ? String(g.starter) : '';
-      return { g, hp, ap, st, view: h('div', { class: 'lg' }, h('b', {}, g.label),
+      return { g, hp, ap, view: h('div', { class: 'lg' }, h('b', {}, g.label, h('small', { class: 'muted' }, `  · Anwurf ${g.starter === 1 ? 'Gast' : 'Heim'}`)),
         h('div', { class: 'lg-side' }, h('small', {}, 'Heim'), hp.map((x) => x.el)),
-        h('div', { class: 'lg-side' }, h('small', {}, 'Gast'), ap.map((x) => x.el)), st) };
+        h('div', { class: 'lg-side' }, h('small', {}, 'Gast'), ap.map((x) => x.el))) };
     });
     const save = () => {
       dirty = false; prepKey = '';
       send({ type: 'lineup:save', matchId: m.id, block: bi, rows: rows.filter((r) => r.hp).map((r) => ({
-        i: r.g.i, homePlayers: r.hp.map((x) => x.input.value), awayPlayers: r.ap.map((x) => x.input.value), starter: r.st.value === '' ? null : Number(r.st.value),
+        i: r.g.i, homePlayers: r.hp.map((x) => x.input.value), awayPlayers: r.ap.map((x) => x.input.value)
       })) });
     };
     return h('div', { class: 'card' }, h('h3', {}, b.label), rows.map((r) => r.view),

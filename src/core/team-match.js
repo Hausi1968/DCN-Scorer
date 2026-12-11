@@ -117,6 +117,15 @@ export function blockEntries(match, gameIndex) {
   }));
 }
 
+/** Anwurf im 1. Leg für ein noch nicht begonnenes Spiel festlegen (0 = Heim, 1 = Gast). */
+export function setStarter(match, gameIndex, starter) {
+  const slot = match.games[gameIndex];
+  if (!slot) throw new InputError('Dieses Spiel gibt es nicht.');
+  if (slot.game) throw new InputError(`${slot.label} läuft schon.`);
+  if (starter !== 0 && starter !== 1) throw new InputError('Anwurf: Heim oder Gast.');
+  return { ...match, games: match.games.map((g, i) => (i === gameIndex ? { ...g, starter } : g)) };
+}
+
 /** Den Spielstand eines Spiels der Begegnung ersetzen (nach jeder Aufnahme). */
 export function updateTeamGame(match, gameIndex, game) {
   const games = match.games.map((g, i) => (i === gameIndex ? { ...g, game } : g));

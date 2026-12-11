@@ -3,7 +3,7 @@ import { gameHighlights, teamMatchHighlights, describeHighlight } from '../core/
 import { createGame, addVisit, undo, editVisit, previewVisit, computeState, swapStarter, InputError } from '../core/x01.js';
 import { isFinishable } from '../core/darts.js';
 import { STAT_KEYS, STAT_LABELS, computeStats } from '../core/stats.js';
-import { TEMPLATES, createTeamMatch, startTeamGame, updateTeamGame, teamMatchResult, matchBlocks, setLineup, blockDuplicates, blockEntries } from '../core/team-match.js';
+import { TEMPLATES, createTeamMatch, startTeamGame, updateTeamGame, teamMatchResult, matchBlocks, setLineup, setStarter, blockDuplicates, blockEntries } from '../core/team-match.js';
 import { loadSettings, saveSettings } from './settings.js';
 import { buildBoard, describeFormat, formatStat } from './board-model.js';
 import * as storage from './storage.js';
@@ -198,6 +198,7 @@ function showNewGame() {
   const b1 = h('input', { type: 'text', placeholder: 'Spieler 2 (Name freiwillig)' });
   const b2 = h('input', { type: 'text', placeholder: 'Partner', hidden: true });
   doubles.addEventListener('change', () => { a2.hidden = b2.hidden = !doubles.checked; });
+  const starterSel = h('select', { class: 'starter' }, h('option', { value: '0' }, 'Seite 1'), h('option', { value: '1' }, 'Seite 2'));
   const start = async () => {
     const pa = [a1.value.trim() || 'Spieler 1', ...(doubles.checked ? [a2.value.trim() || 'Partner 1'] : [])];
     const pb = [b1.value.trim() || 'Spieler 2', ...(doubles.checked ? [b2.value.trim() || 'Partner 2'] : [])];
@@ -205,8 +206,9 @@ function showNewGame() {
     // Gewähltes Format bleibt Standard für das nächste Spiel, bis es geändert wird.
     settings.game = { ...config };
     saveSettings(settings);
-    const bull = await askBull(pa.join(' / '), pb.join(' / '));
-    if (bull === null) return;
+    const bull = Number(starterSel.value);
+    if (session && !(await confirmReplaceSession())) return;
+    if (session) closeSession();
     session = { id: newId('spiel'), kind: 'single', game: createGame({ sides: [{ players: pa }, { players: pb }], config, bullWinner: bull }) };
     saveSession();
     showGame();
@@ -217,18 +219,12 @@ function showNewGame() {
       h('label', {}, 'Doppel'), h('div', { class: 'checks' }, h('label', {}, doubles, 'zwei Spieler je Seite')),
       h('label', {}, 'Seite 1'), h('div', { class: 'row' }, [a1, a2].map((i) => withPicker(i, allPlayers, { groupByClub: true }))),
       h('label', {}, 'Seite 2'), h('div', { class: 'row' }, [b1, b2].map((i) => withPicker(i, allPlayers, { groupByClub: true }))),
+      h('label', {}, 'Anwurf im 1. Leg'), starterSel,
       ...cfg.fields),
     h('div', { class: 'form-actions' },
-      h('button', { class: 'btn primary big', onclick: start }, 'Weiter zum Ausbullen'),
+      h('button', { class: 'btn primary big', onclick: start }, 'Spiel starten'),
       h('button', { class: 'btn big', onclick: showHome }, 'Zurück'))));
   a1.focus();
-}
-
-function askBull(nameA, nameB) {
-  return ask('Wer hat das Ausbullen gewonnen?', [
-    { label: nameA, value: 0, key: '1', primary: true },
-    { label: nameB, value: 1, key: '2', primary: true },
-  ], { text: 'Diese Seite wirft im ersten Leg zuerst. Danach wechselt der Anwurf automatisch. (Taste 1 oder 2)' });
 }
 
 // ---------- Zählen ----------
@@ -767,7 +763,13 @@ function showMatch() {
             h('td', {}, slot.label),
             h('td', { class: g.winner === 0 ? 'win' : '' }, names(slot.homePlayers)),
             h('td', { class: g.winner === 1 ? 'win' : '' }, names(slot.awayPlayers)),
-            h('td', {}, starter === 0 ? 'Heim' : starter === 1 ? 'Gast' : planned && slot.homePlayers ? 'Ausbullen' : ''),
+            h('td', {}, planned
+              ? h('button', {
+                class: 'btn starter-toggle',
+                title: 'Antippen: Anwurf wechseln',
+                onclick: (e) => { e.stopPropagation(); toggleStarter(i); },
+              }, (starter ?? 0) === 0 ? '◀ Heim' : 'Gast ▶')
+              : starter === 0 ? 'Heim' : 'Gast'),
             h('td', {}, g.legs ? `${g.legs[0]} : ${g.legs[1]}` : ''),
             h('td', {}, planned && slot.homePlayers ? 'aufgestellt' : g.status));
         }),
@@ -779,16 +781,6 @@ function showMatch() {
   pushSpectator();
 }
 
-/** Auswahl, wer im ersten Leg Anwurf hat. Wert: '' = Ausbullen, '0' = Heim, '1' = Gast. */
-function starterSelect(m, value) {
-  const sel = h('select', { class: 'starter' },
-    h('option', { value: '' }, 'Ausbullen'),
-    h('option', { value: '0' }, `Heim: ${m.home.club}`),
-    h('option', { value: '1' }, `Gast: ${m.away.club}`));
-  sel.value = value === 0 || value === 1 ? String(value) : '';
-  return sel;
-}
-const readStarter = (sel) => (sel.value === '' ? null : Number(sel.value));
 
 /** Doppelte Namen melden und die betroffenen Felder rot markieren. true = abbrechen. */
 async function rejectDuplicates(msgs, inputs) {
@@ -811,7 +803,7 @@ function showLineup(bi) {
     const mk = (side, k, value) => h('input', { type: 'text', placeholder: `${side} ${k + 1}`, value: value ?? '' });
     const home = Array.from({ length: n }, (_, k) => mk('Heim', k, slot.homePlayers?.[k]));
     const away = Array.from({ length: n }, (_, k) => mk('Gast', k, slot.awayPlayers?.[k]));
-    return { i, slot, home, away, starter: starterSelect(m, slot.starter) };
+    return { i, slot, home, away };
   });
   const save = async () => {
     // Im Block darf jeder Spieler pro Mannschaft nur einmal vorkommen (auch gegen schon laufende Spiele).
@@ -823,7 +815,7 @@ function showLineup(bi) {
       next = setLineup(next, r.i, {
         homePlayers: r.home.map((x, k) => x.value.trim() || `Heim ${k + 1}`),
         awayPlayers: r.away.map((x, k) => x.value.trim() || `Gast ${k + 1}`),
-        starter: readStarter(r.starter),
+        starter: r.slot.starter ?? 0,
       });
     }
     session.match = next;
@@ -835,62 +827,44 @@ function showLineup(bi) {
     h('h2', {}, `Aufstellung ${block.label}`),
     block.type === 'double' ? h('p', {}, 'Wurfreihenfolge im Doppel: Heim Spieler 1, Gast Spieler 1, Heim Spieler 2, Gast Spieler 2.') : null,
     h('table', { class: 'lineup-table' },
-      h('tr', {}, h('th', {}, 'Spiel'), h('th', {}, m.home.club), h('th', {}, m.away.club), h('th', {}, 'Anwurf')),
+      h('tr', {}, h('th', {}, 'Spiel'), h('th', {}, m.home.club), h('th', {}, m.away.club)),
       rows.map((r) => h('tr', {},
         h('td', {}, h('b', {}, r.slot.label)),
         h('td', {}, h('div', { class: 'stack' }, r.home.map((x) => withPicker(x, ...pickList(roster, m.home.club))))),
-        h('td', {}, h('div', { class: 'stack' }, r.away.map((x) => withPicker(x, ...pickList(roster, m.away.club))))),
-        h('td', {}, r.starter)))),
+        h('td', {}, h('div', { class: 'stack' }, r.away.map((x) => withPicker(x, ...pickList(roster, m.away.club)))))))),
+    h('p', { class: 'muted' }, 'Namen sind freiwillig. Den Anwurf legst du in der Übersicht fest.'),
     h('div', { class: 'form-actions' },
       h('button', { class: 'btn primary big', onclick: save }, 'Aufstellung speichern'),
       h('button', { class: 'btn big', onclick: showMatch }, 'Zurück'))));
   rows[0]?.home[0].focus();
 }
 
+function toggleStarter(i) {
+  const cur = session.match.games[i].starter ?? 0;
+  session.match = setStarter(session.match, i, cur === 0 ? 1 : 0);
+  saveSession();
+  showMatch();
+}
+
+/** Spiel der Begegnung öffnen bzw. sofort starten – Namen aus der Aufstellung (freiwillig), Anwurf aus der Übersicht. */
 async function openTeamGame(i) {
   const slot = session.match.games[i];
   if (slot.game) { session.activeGame = i; saveSession(); return showGame(); }
   const n = slot.type === 'double' ? 2 : 1;
-  const roster = loadRoster();
-  const lists = [
-    datalist('dl-home', playersOfClub(roster, session.match.home.club).map((p) => p.name)),
-    datalist('dl-away', playersOfClub(roster, session.match.away.club).map((p) => p.name)),
-  ];
-  const planned = (side, k) => (side === 'Heim' ? slot.homePlayers : slot.awayPlayers)?.[k] ?? '';
-  const inputs = (side) => Array.from({ length: n }, (_, k) => h('input', { type: 'text', placeholder: `${side} Spieler ${k + 1}`, value: planned(side, k), list: side === 'Heim' ? 'dl-home' : 'dl-away' }));
-  const starterSel = starterSelect(session.match, slot.starter);
-  const home = inputs('Heim');
-  const away = inputs('Gast');
-  const start = async () => {
-    const hp = home.map((x, k) => x.value.trim() || `Heim ${k + 1}`);
-    const ap = away.map((x, k) => x.value.trim() || `Gast ${k + 1}`);
-    const msgs = blockDuplicates([...blockEntries(session.match, i).filter((e) => e.homePlayers),
-      { label: slot.label, homePlayers: home.map((x) => x.value), awayPlayers: away.map((x) => x.value) }]);
-    if (await rejectDuplicates(msgs, [...home, ...away])) return;
-    const chosen = readStarter(starterSel);
-    const bull = chosen ?? await askBull(hp.join(' / '), ap.join(' / '));
-    if (bull === null) return;
-    try {
-      session.match = startTeamGame(session.match, i, { homePlayers: hp, awayPlayers: ap, bullWinner: bull });
-    } catch (e) {
-      if (e instanceof InputError) return toast(e.message);
-      throw e;
-    }
-    session.activeGame = i;
-    saveSession();
-    showGame();
-  };
-  view.replaceChildren(h('div', { class: 'card' },
-    h('h2', {}, slot.label), lists,
-    n === 2 ? h('p', {}, 'Wurfreihenfolge: Heim Spieler 1, Gast Spieler 1, Heim Spieler 2, Gast Spieler 2.') : null,
-    h('div', { class: 'form' },
-      h('label', {}, session.match.home.club), h('div', { class: 'row' }, home.map((i) => withPicker(i, ...pickList(roster, session.match.home.club)))),
-      h('label', {}, session.match.away.club), h('div', { class: 'row' }, away.map((i) => withPicker(i, ...pickList(roster, session.match.away.club)))),
-      h('label', {}, 'Anwurf im 1. Leg'), starterSel),
-    h('div', { class: 'form-actions' },
-      h('button', { class: 'btn primary big', onclick: start }, 'Spiel starten'),
-      h('button', { class: 'btn big', onclick: showMatch }, 'Zurück'))));
-  home[0].focus();
+  const names = (list, side) => Array.from({ length: n }, (_, k) => String(list?.[k] ?? '').trim() || `${side} ${k + 1}`);
+  try {
+    session.match = startTeamGame(session.match, i, {
+      homePlayers: names(slot.homePlayers, 'Heim'),
+      awayPlayers: names(slot.awayPlayers, 'Gast'),
+      bullWinner: slot.starter ?? 0,
+    });
+  } catch (e) {
+    if (e instanceof InputError) return toast(e.message);
+    throw e;
+  }
+  session.activeGame = i;
+  saveSession();
+  showGame();
 }
 
 // ---------- Einstellungen ----------
@@ -1138,7 +1112,7 @@ function onRemotePrepCommand(cmd) {
         next = setLineup(next, e.r.i, {
           homePlayers: e.homePlayers.map((x, k) => x || `Heim ${k + 1}`),
           awayPlayers: e.awayPlayers.map((x, k) => x || `Gast ${k + 1}`),
-          starter: e.r.starter === 0 || e.r.starter === 1 ? e.r.starter : null,
+          starter: m.games[e.r.i].starter ?? 0,
         });
       }
       session.match = next;
