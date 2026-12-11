@@ -37,3 +37,18 @@ test('letzte Würfe: höchstens 4 je Seite, älteste zuerst', async () => {
   assert.deepEqual(b.sides[0].lastVisits.map((v) => v.score), [100, 26, 140, 81]);
   assert.deepEqual(b.sides[1].lastVisits.map((v) => v.score), [45, 85, 22, 60]);
 });
+
+test('nach dem Checkout bleiben die Darts des Legs stehen bis zur ersten Eingabe', () => {
+  let g = createGame({ sides: [{ players: ['A'] }, { players: ['B'] }], config: { startScore: 101, legsBestOf: 3 }, bullWinner: 0 });
+  for (const s of [60, 0]) g = addVisit(g, { score: s });
+  g = addVisit(g, { score: 41, darts: 2, dartsAtDouble: 1 });
+  let b = buildBoard(g);
+  assert.equal(b.showingPreviousLeg, true);
+  assert.deepEqual(b.sides.map((s) => s.darts), [5, 3]);
+  assert.equal(b.legVisits.length, 3);
+  assert.equal(b.legNumber, 2);
+  g = addVisit(g, { score: 26 });
+  b = buildBoard(g);
+  assert.equal(b.showingPreviousLeg, false);
+  assert.deepEqual(b.sides.map((s) => s.darts), [0, 3]);
+});

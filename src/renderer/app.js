@@ -307,7 +307,9 @@ function historyTable(board, game) {
       h('span', { class: 'hist-darts' }, ` (${v.dartsSoFar} Darts)`), h('span', { class: 'hist-edit' }, ' ✎'))
     : h('td', {}, '');
   return h('table', {},
-    h('tr', {}, h('td', { colspan: 2, class: 'hist-hint' }, 'Spielverlauf dieses Legs · Aufnahme antippen zum Korrigieren ✎')),
+    h('tr', {}, h('td', { colspan: 2, class: 'hist-hint' }, board.showingPreviousLeg
+      ? `Ergebnis Leg ${board.shownLegNumber} · bleibt stehen bis zur ersten Eingabe im nächsten Leg`
+      : 'Spielverlauf dieses Legs · Aufnahme antippen zum Korrigieren ✎')),
     h('tr', {}, h('td', {}, h('b', {}, board.sides[0].name)), h('td', {}, h('b', {}, board.sides[1].name))),
     rows.reverse().map((r) => h('tr', {}, cell(r[0]), cell(r[1]))));
 }

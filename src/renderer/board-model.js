@@ -15,8 +15,13 @@ export function buildBoard(game, { statKeys = [], checkout = true, lastVisits = 
   const state = computeState(game);
   const stats = computeStats(state, { shortLegDarts });
   const cfg = game.config;
-  const leg = state.currentLeg;
-  // Geworfene Darts im laufenden Leg je Seite.
+  const current = state.currentLeg;
+  // Bis im neuen Leg die erste Aufnahme eingegeben ist (und nach Spielende),
+  // zeigen Darts, letzte Würfe und Verlauf noch das gerade beendete Leg.
+  const prev = state.legs.at(-1) ?? null;
+  const showingPreviousLeg = Boolean(prev && (!current || current.visits.length === 0));
+  const leg = showingPreviousLeg ? prev : current;
+  // Geworfene Darts im (angezeigten) Leg je Seite.
   const dartsInLeg = [0, 0];
   if (leg) for (const v of leg.visits) dartsInLeg[v.side] += v.darts;
   const sides = game.sides.map((side, i) => ({
@@ -44,7 +49,9 @@ export function buildBoard(game, { statKeys = [], checkout = true, lastVisits = 
     finished: state.finished,
     winner: state.winner,
     playerToThrow: state.playerToThrow,
-    legNumber: leg ? leg.number : state.legs.length,
+    legNumber: current ? current.number : state.legs.length,
+    showingPreviousLeg,
+    shownLegNumber: leg ? leg.number : null,
     format: describeFormat(cfg),
     legVisits: leg ? leg.visits.map((v) => ({ index: v.index, side: v.side, player: v.playerName, score: v.score, bust: v.bust, remaining: v.remainingAfter, darts: v.darts })) : [],
     stats,
