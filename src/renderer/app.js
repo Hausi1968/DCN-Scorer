@@ -215,7 +215,8 @@ function showGame() {
     h('div', { class: 'remaining' }, s.remaining ?? (s.winner ? 'Sieg' : '')),
     h('div', { class: 'score-line' },
       game.config.setsBestOf > 1 ? h('span', {}, `Sets ${s.sets}`) : null,
-      h('span', {}, `Legs ${s.legs}`)),
+      h('span', {}, `Legs ${s.legs}`),
+      h('span', { class: 'darts' }, `Darts ${s.darts}`)),
     h('div', { class: 'checkout' }, s.checkout ? s.checkout.join('  ') : ''),
     s.stats.length ? h('dl', { class: 'statlist' }, s.stats.map((st) => [h('dt', {}, st.label), h('dd', {}, st.value)])) : null));
 
@@ -254,14 +255,18 @@ function showGame() {
 function historyTable(board, game) {
   // Aufnahmen des aktuellen Legs, Zeile = Runde, links Seite 1, rechts Seite 2.
   const rows = [];
+  const dartsSoFar = [0, 0];
   for (const v of board.legVisits) {
+    dartsSoFar[v.side] += v.darts;
+    v.dartsSoFar = dartsSoFar[v.side];
     let row = rows.at(-1);
     if (!row || row[v.side]) { row = [null, null]; rows.push(row); }
     row[v.side] = v;
   }
   const cell = (v) => v
     ? h('td', { class: 'clickable', title: 'Antippen zum Korrigieren', onclick: () => correctVisit(game, v.index) },
-      h('span', { class: v.bust ? 'bust' : '' }, v.score), ` → ${v.remaining}`)
+      h('span', { class: v.bust ? 'bust' : '' }, v.score), ` → ${v.remaining}`,
+      h('span', { class: 'hist-darts' }, ` (${v.dartsSoFar} Darts)`))
     : h('td', {}, '');
   return h('table', {},
     h('tr', {}, h('td', {}, h('b', {}, board.sides[0].name)), h('td', {}, h('b', {}, board.sides[1].name))),
@@ -526,8 +531,8 @@ function pushSpectator() {
       winner: b.winner,
       playerToThrow: b.playerToThrow,
       showSets: game.config.setsBestOf > 1,
-      sides: b.sides.map(({ name, players, remaining, sets, legs, active, starter, checkout, stats }) =>
-        ({ name, players, remaining, sets, legs, active, starter, checkout, stats })),
+      sides: b.sides.map(({ name, players, remaining, sets, legs, darts, active, starter, checkout, stats }) =>
+        ({ name, players, remaining, sets, legs, darts, active, starter, checkout, stats })),
       legVisits: sp.showLegHistory ? b.legVisits : [],
     };
     if (session.kind === 'match') {

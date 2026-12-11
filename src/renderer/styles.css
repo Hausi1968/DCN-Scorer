@@ -25,7 +25,7 @@ button { font: inherit; cursor: pointer; }
   padding: 8px 20px; background: var(--surface); border-bottom: 3px solid var(--red);
 }
 .logo { height: 64px; }
-.title-graphic { height: 44px; }
+.title-graphic { height: 56px; display: block; }
 .title-text {
   margin: 0; color: var(--red); font-weight: 400; font-size: 32px;
   font-family: "Monotype Corsiva", "URW Chancery L", "Apple Chancery", cursive;
@@ -59,13 +59,18 @@ button { font: inherit; cursor: pointer; }
 .game { display: grid; grid-template-columns: 1fr 1fr 360px; gap: 16px; flex: 1; }
 .format { grid-column: 1 / -1; color: var(--muted); display: flex; justify-content: space-between; }
 .player {
-  background: var(--surface); border: 2px solid var(--line); border-radius: var(--radius);
-  padding: 16px 20px; display: flex; flex-direction: column; gap: 8px;
+  background: #E2E2E2; border: 3px solid #CFCFCF; border-radius: var(--radius); color: #4A4A4A;
+  padding: 0 0 16px; display: flex; flex-direction: column; gap: 8px; overflow: hidden;
 }
-.player.active { border-color: var(--red); box-shadow: 0 0 0 3px rgba(131, 36, 43, 0.15); }
-.player .name { font-size: 24px; font-weight: 700; display: flex; justify-content: space-between; }
-.player.active .name { color: var(--red); }
-.player .thrower { font-size: 16px; color: var(--muted); min-height: 20px; }
+.player > *:not(.name) { padding: 0 20px; }
+.player .name { font-size: 24px; font-weight: 700; display: flex; justify-content: space-between; align-items: center; padding: 10px 20px; background: #CFCFCF; }
+/* Wer am Board ist: kräftiger roter Rahmen, rote Kopfzeile, weißer Grund */
+.player.active { background: var(--surface); color: var(--text); border: 6px solid var(--red); box-shadow: 0 0 0 4px rgba(131, 36, 43, 0.25); }
+.player.active .name { background: var(--red); color: #fff; }
+.player.active .name .dot { background: #fff; }
+.player .darts { color: var(--muted); }
+.hist-darts { color: var(--muted); font-size: 14px; }
+.player .thrower { font-size: 16px; min-height: 20px; }
 .player .remaining { font-size: 120px; font-weight: 700; line-height: 1; text-align: center; }
 .player .score-line { display: flex; justify-content: center; gap: 24px; font-size: 22px; }
 .player .checkout { text-align: center; font-size: 22px; color: var(--green); font-weight: 700; min-height: 28px; }

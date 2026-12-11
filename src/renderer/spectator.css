@@ -2,10 +2,11 @@
 .sp-view { flex: 1; padding: 3vh 3vw; display: flex; flex-direction: column; gap: 2vh; }
 .sp-format { display: flex; justify-content: space-between; font-size: 2.4vh; color: var(--muted); }
 .sp-sides { display: grid; grid-template-columns: 1fr 1fr; gap: 2vw; flex: 1; }
-.sp-side { background: var(--surface); border: 4px solid var(--line); border-radius: 16px; padding: 2vh 2vw; display: flex; flex-direction: column; gap: 1vh; }
-.sp-side.active { border-color: var(--red); }
-.sp-name { font-size: 5vh; font-weight: 700; display: flex; justify-content: space-between; }
-.sp-side.active .sp-name { color: var(--red); }
+.sp-side { background: #E2E2E2; color: #4A4A4A; border: 4px solid #CFCFCF; border-radius: 16px; padding: 0 0 2vh; display: flex; flex-direction: column; gap: 1vh; overflow: hidden; }
+.sp-side > *:not(.sp-name) { padding: 0 2vw; }
+.sp-side.active { background: var(--surface); color: var(--text); border: 8px solid var(--red); }
+.sp-name { font-size: 5vh; font-weight: 700; display: flex; justify-content: space-between; padding: 1vh 2vw; background: #CFCFCF; }
+.sp-side.active .sp-name { background: var(--red); color: #fff; }
 .sp-thrower { font-size: 3vh; color: var(--muted); min-height: 3.4vh; }
 .sp-remaining { font-size: 22vh; font-weight: 700; line-height: 1; text-align: center; }
 .sp-legs { font-size: 4vh; text-align: center; }

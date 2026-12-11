@@ -33,7 +33,7 @@ function render(s) {
     h('div', 'sp-name', side.name, side.starter ? '●' : ''),
     h('div', 'sp-thrower', side.active && side.players.length > 1 ? s.playerToThrow : side.players.length > 1 ? side.players.join(' / ') : ''),
     h('div', 'sp-remaining', side.remaining ?? (s.winner === i ? 'Sieg' : '')),
-    h('div', 'sp-legs', s.showSets ? `Sets ${side.sets} · Legs ${side.legs}` : `Legs ${side.legs}`),
+    h('div', 'sp-legs', `${s.showSets ? `Sets ${side.sets} · ` : ''}Legs ${side.legs} · Darts ${side.darts}`),
     h('div', 'sp-checkout', side.checkout ? side.checkout.join('  ') : ''),
     side.stats.length ? h('dl', 'sp-stats', side.stats.map((st) => [h('dt', '', st.label), h('dd', '', st.value)])) : null));
   const last = s.legVisits.slice(-6).map((v) => `${v.player}: ${v.bust ? 'überworfen' : v.score}`).join(' · ');

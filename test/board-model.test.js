@@ -12,6 +12,7 @@ test('Anzeige: Rest, aktiver Spieler, Checkout-Vorschlag, Statistik', () => {
   assert.deepEqual(b.sides[0].checkout, ['T20', 'T19', 'D12']);
   assert.deepEqual(b.sides[0].stats.map((s) => s.value), ['180,00', '2']);
   assert.equal(b.legVisits.length, 4);
+  assert.deepEqual(b.sides.map((x) => x.darts), [6, 6]);
 });
 
 test('Anzeige ohne Sets zeigt gewonnene Legs auch nach Spielende', () => {

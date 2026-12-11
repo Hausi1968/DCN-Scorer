@@ -15,6 +15,10 @@ export function buildBoard(game, { statKeys = [], checkout = true, shortLegDarts
   const state = computeState(game);
   const stats = computeStats(state, { shortLegDarts });
   const cfg = game.config;
+  const leg = state.currentLeg;
+  // Geworfene Darts im laufenden Leg je Seite.
+  const dartsInLeg = [0, 0];
+  if (leg) for (const v of leg.visits) dartsInLeg[v.side] += v.darts;
   const sides = game.sides.map((side, i) => ({
     name: side.name,
     players: side.players,
@@ -23,6 +27,7 @@ export function buildBoard(game, { statKeys = [], checkout = true, shortLegDarts
     // Ohne Sets zählen alle Legs des Spiels, mit Sets nur die im laufenden Set.
     legs: cfg.setsBestOf > 1 ? state.legsInSet[i] : state.legsTotal[i],
     legsTotal: state.legsTotal[i],
+    darts: dartsInLeg[i],
     active: state.toThrow === i,
     winner: state.winner === i,
     starter: state.currentLeg ? state.currentLeg.starter === i : false,
@@ -30,7 +35,6 @@ export function buildBoard(game, { statKeys = [], checkout = true, shortLegDarts
       checkout && state.remaining && cfg.doubleOut ? suggestCheckout(state.remaining[i]) : null,
     stats: statKeys.map((k) => ({ key: k, label: STAT_LABELS[k], value: formatStat(k, stats.sides[i][k]) })),
   }));
-  const leg = state.currentLeg;
   return {
     sides,
     finished: state.finished,
@@ -38,7 +42,7 @@ export function buildBoard(game, { statKeys = [], checkout = true, shortLegDarts
     playerToThrow: state.playerToThrow,
     legNumber: leg ? leg.number : state.legs.length,
     format: describeFormat(cfg),
-    legVisits: leg ? leg.visits.map((v) => ({ index: v.index, side: v.side, player: v.playerName, score: v.score, bust: v.bust, remaining: v.remainingAfter })) : [],
+    legVisits: leg ? leg.visits.map((v) => ({ index: v.index, side: v.side, player: v.playerName, score: v.score, bust: v.bust, remaining: v.remainingAfter, darts: v.darts })) : [],
     stats,
     state,
   };
