@@ -37,9 +37,33 @@ export function createGame({ sides, config = {}, bullWinner = 0 }) {
   };
 }
 
-/** Wer beginnt ein Leg? Erstes Leg: Ausbullen, danach immer abwechselnd. */
+/**
+ * Wer beginnt ein Leg? Erstes Leg: Ausbullen, danach immer abwechselnd.
+ * Wurde der Anwurf in einem Leg nachträglich geändert, wechselt es ab dort weiter ab.
+ */
 function legStarter(game, legNumber) {
-  return (game.bullWinner + legNumber) % 2;
+  let starter = game.bullWinner;
+  const overrides = game.starterOverrides ?? {};
+  for (let n = 1; n <= legNumber; n++) {
+    starter = overrides[n] ?? 1 - starter;
+  }
+  return starter;
+}
+
+/**
+ * Anwurf im laufenden Leg tauschen (z. B. falsch ausgebullt).
+ * Die Aufnahmen dieses Legs werden dabei dem jeweils anderen Spieler zugeordnet.
+ */
+export function swapStarter(game) {
+  const state = computeState(game);
+  if (state.finished) throw new InputError('Spiel ist beendet.');
+  const legIndex = state.legs.length;
+  const current = state.currentLeg.starter;
+  const next = legIndex === 0
+    ? { ...game, bullWinner: 1 - game.bullWinner }
+    : { ...game, starterOverrides: { ...(game.starterOverrides ?? {}), [legIndex]: 1 - current } };
+  computeState(next); // prüft, ob die Aufnahmen weiterhin gültig sind
+  return next;
 }
 
 /** Berechnet den kompletten Zustand aus den Aufnahmen. */

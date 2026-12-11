@@ -1,19 +1,20 @@
 // Oberfläche des Scorers: Start, Spiel einrichten, Zählen, Begegnung, Einstellungen.
-import { createGame, addVisit, undo, editVisit, previewVisit, computeState, InputError } from '../core/x01.js';
+import { createGame, addVisit, undo, editVisit, previewVisit, computeState, swapStarter, InputError } from '../core/x01.js';
 import { isFinishable } from '../core/darts.js';
 import { STAT_KEYS, STAT_LABELS } from '../core/stats.js';
 import { TEMPLATES, createTeamMatch, startTeamGame, updateTeamGame, teamMatchResult } from '../core/team-match.js';
 import { loadSettings, saveSettings } from './settings.js';
 import { buildBoard, describeFormat } from './board-model.js';
+import * as storage from './storage.js';
 
 const view = document.getElementById('view');
 const modal = document.getElementById('modal');
 const toastEl = document.getElementById('toast');
-const SESSION_KEY = 'dcn-scorer.session';
 
 let settings = loadSettings();
 // Laufende Sitzung: entweder ein Einzelspiel oder eine Begegnung mit aktivem Spiel.
 let session = loadSession();
+if (session && !session.id) session.id = newId(session.kind === 'match' ? 'liga' : 'spiel');
 let entry = '';
 
 // ---------- Hilfen ----------
@@ -42,11 +43,33 @@ function toast(msg) {
 }
 
 function loadSession() {
-  try { return JSON.parse(localStorage.getItem(SESSION_KEY) ?? 'null'); } catch { return null; }
+  try { return storage.load('session'); } catch { return null; }
 }
-function saveSession() {
-  if (session) localStorage.setItem(SESSION_KEY, JSON.stringify(session));
-  else localStorage.removeItem(SESSION_KEY);
+
+/** Neue Spiel-ID aus Datum und Uhrzeit, z. B. 2026-12-11T15-02-00-123Z-liga */
+function newId(kind) {
+  return `${new Date().toISOString().replace(/[:.]/g, '-')}-${kind}`;
+}
+
+/**
+ * Speichert den laufenden Stand sofort auf die Festplatte (nach jeder Aufnahme)
+ * und legt jedes Spiel bzw. jede Begegnung zusätzlich im Archiv ab.
+ */
+function saveSession({ closing = false } = {}) {
+  try {
+    if (session) {
+      session.updatedAt = new Date().toISOString();
+      storage.archive(session.id, { ...session, closed: closing });
+    }
+    storage.save('session', closing ? null : session);
+  } catch (e) {
+    toast(`Achtung: ${e.message}`);
+  }
+}
+
+function closeSession() {
+  saveSession({ closing: true });
+  session = null;
 }
 
 /** Fragt mit großen Tasten nach; liefert den gewählten Wert oder null bei Abbruch. */
@@ -151,9 +174,9 @@ function gameConfigFields(cfg) {
 function showNewGame() {
   const cfg = gameConfigFields(settings.game);
   const doubles = h('input', { type: 'checkbox' });
-  const a1 = h('input', { type: 'text', placeholder: 'Spieler 1' });
+  const a1 = h('input', { type: 'text', placeholder: 'Spieler 1 (Name freiwillig)' });
   const a2 = h('input', { type: 'text', placeholder: 'Partner', hidden: true });
-  const b1 = h('input', { type: 'text', placeholder: 'Spieler 2' });
+  const b1 = h('input', { type: 'text', placeholder: 'Spieler 2 (Name freiwillig)' });
   const b2 = h('input', { type: 'text', placeholder: 'Partner', hidden: true });
   doubles.addEventListener('change', () => { a2.hidden = b2.hidden = !doubles.checked; });
   const start = async () => {
@@ -162,7 +185,7 @@ function showNewGame() {
     const config = cfg.read();
     const bull = await askBull(pa.join(' / '), pb.join(' / '));
     if (bull === null) return;
-    session = { kind: 'single', game: createGame({ sides: [{ players: pa }, { players: pb }], config, bullWinner: bull }) };
+    session = { id: newId('spiel'), kind: 'single', game: createGame({ sides: [{ players: pa }, { players: pb }], config, bullWinner: bull }) };
     saveSession();
     showGame();
   };
@@ -220,8 +243,15 @@ function showGame() {
     h('div', { class: 'checkout' }, s.checkout ? s.checkout.join('  ') : ''),
     s.stats.length ? h('dl', { class: 'statlist' }, s.stats.map((st) => [h('dt', {}, st.label), h('dd', {}, st.value)])) : null));
 
+  const starter = board.sides.findIndex((x) => x.starter);
+  const swapBtn = board.finished ? null : h('button', {
+    class: 'btn swap',
+    title: 'Anwurf in diesem Leg tauschen',
+    onclick: () => doSwapStarter(),
+  }, starter === 0 ? '◀  Anwurf' : 'Anwurf  ▶');
   const head = h('div', { class: 'format' },
     h('span', {}, board.format),
+    swapBtn,
     h('span', {}, board.finished ? 'Spiel beendet' : `Leg ${board.legNumber}`),
     session.kind === 'match' ? h('button', { class: 'btn', onclick: () => { session.activeGame = null; saveSession(); showMatch(); } }, 'Zur Begegnung') : null);
 
@@ -232,7 +262,7 @@ function showGame() {
       h('button', { class: 'btn red', onclick: () => doUndo() }, 'Letzte Aufnahme zurücknehmen'),
       session.kind === 'match'
         ? h('button', { class: 'btn primary big', onclick: () => { session.activeGame = null; saveSession(); showMatch(); } }, 'Weiter zur Begegnung')
-        : h('button', { class: 'btn primary big', onclick: () => { session = null; saveSession(); showHome(); } }, 'Spiel abschließen'));
+        : h('button', { class: 'btn primary big', onclick: () => { closeSession(); showHome(); } }, 'Spiel abschließen'));
   } else {
     const entryEl = h('div', { class: 'entry', id: 'entry' }, entry || '0');
     const key = (label, onclick, cls = '') => h('button', { class: cls, onclick }, label);
@@ -328,6 +358,23 @@ async function submit() {
   showGame();
 }
 
+async function doSwapStarter() {
+  const game = currentGame();
+  const state = computeState(game);
+  if (state.currentLeg.visits.length > 0) {
+    const ok = await ask('Anwurf in diesem Leg tauschen?', [{ label: 'Tauschen', value: true, primary: true }],
+      { text: 'Die schon eingegebenen Aufnahmen dieses Legs werden dem jeweils anderen Spieler zugeordnet.' });
+    if (!ok) return;
+  }
+  try {
+    setCurrentGame(swapStarter(game));
+  } catch (e) {
+    if (e instanceof InputError) return toast(e.message);
+    throw e;
+  }
+  showGame();
+}
+
 function doUndo() {
   const game = currentGame();
   if (!game || game.visits.length === 0) return;
@@ -377,11 +424,17 @@ window.addEventListener('keydown', (e) => {
 function showNewMatch() {
   const tpl = TEMPLATES.dkv;
   const home = h('input', { type: 'text', value: '1.DC Neuwerk 1986 e.V.' });
-  const away = h('input', { type: 'text', placeholder: 'Gastverein' });
+  const away = h('input', { type: 'text', placeholder: 'Gastverein', required: true });
   const start = () => {
+    if (!home.value.trim() || !away.value.trim()) {
+      toast('Bitte Heim- und Gastverein eintragen');
+      (home.value.trim() ? away : home).focus();
+      return;
+    }
     session = {
+      id: newId('liga'),
       kind: 'match',
-      match: createTeamMatch({ template: tpl, home: { club: home.value.trim() || 'Heim' }, away: { club: away.value.trim() || 'Gast' } }),
+      match: createTeamMatch({ template: tpl, home: { club: home.value.trim() }, away: { club: away.value.trim() } }),
       activeGame: null,
     };
     saveSession();
@@ -391,8 +444,9 @@ function showNewMatch() {
     h('h2', {}, 'Neue Begegnung'),
     h('div', { class: 'form' },
       h('label', {}, 'Vorlage'), h('div', {}, `${tpl.name}: 4 Einzel, 2 Doppel, 4 Einzel · ${describeFormat(tpl.gameConfig)}`),
-      h('label', {}, 'Heim'), home,
-      h('label', {}, 'Gast'), away),
+      h('label', {}, 'Heimverein *'), home,
+      h('label', {}, 'Gastverein *'), away),
+    h('p', {}, '* Pflichtfeld. Spielernamen sind freiwillig.'),
     h('div', { class: 'form-actions' },
       h('button', { class: 'btn primary big', onclick: start }, 'Begegnung anlegen'),
       h('button', { class: 'btn big', onclick: showHome }, 'Zurück'))));
@@ -422,7 +476,7 @@ function showMatch() {
           h('td', {}, g.status));
       })),
     h('div', { class: 'form-actions' },
-      r.finished ? h('button', { class: 'btn primary big', onclick: () => { session = null; saveSession(); showHome(); } }, 'Begegnung abschließen') : null,
+      r.finished ? h('button', { class: 'btn primary big', onclick: () => { closeSession(); showHome(); } }, 'Begegnung abschließen') : null,
       h('button', { class: 'btn big', onclick: showHome }, 'Start'))));
   pushSpectator();
 }

@@ -6,4 +6,10 @@ contextBridge.exposeInMainWorld('dcn', {
   updateSpectator: (state) => ipcRenderer.send('spectator:update', state),
   onSpectatorState: (cb) => ipcRenderer.on('spectator:state', (_e, state) => cb(state)),
   onSpectatorClosed: (cb) => ipcRenderer.on('spectator:closed', () => cb()),
+  // Synchron, damit der Stand auf der Platte ist, bevor die nächste Eingabe angenommen wird.
+  storage: {
+    load: (key) => ipcRenderer.sendSync('store:load', key),
+    save: (key, value) => ipcRenderer.sendSync('store:save', key, value),
+    archive: (id, record) => ipcRenderer.sendSync('store:archive', id, record),
+  },
 });

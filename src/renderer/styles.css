@@ -114,3 +114,5 @@ button { font: inherit; cursor: pointer; }
 
 .result-banner { text-align: center; font-size: 36px; color: var(--red); font-weight: 700; }
 .history-wrap { grid-column: 1 / 3; }
+.btn.swap { background: var(--red); border-color: var(--red); color: #fff; font-weight: 700; padding: 6px 18px; }
+.format { align-items: center; }

@@ -2,6 +2,7 @@
 import { app, BrowserWindow, ipcMain, screen } from 'electron';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createStore } from './store.js';
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
 const preload = path.join(dir, 'preload.cjs');
@@ -57,6 +58,16 @@ function openSpectator() {
   });
 }
 
+// Speicher: jede Änderung wird sofort und stromausfallsicher auf die Festplatte geschrieben.
+let store = null;
+ipcMain.on('store:load', (e, key) => { e.returnValue = store.load(key); });
+ipcMain.on('store:save', (e, key, value) => {
+  try { store.save(key, value); e.returnValue = true; } catch (err) { e.returnValue = String(err); }
+});
+ipcMain.on('store:archive', (e, id, record) => {
+  try { store.archive(id, record); e.returnValue = true; } catch (err) { e.returnValue = String(err); }
+});
+
 ipcMain.on('spectator:toggle', (_e, on) => {
   if (on) openSpectator();
   else spectatorWindow?.close();
@@ -68,6 +79,7 @@ ipcMain.on('spectator:update', (_e, state) => {
 });
 
 app.whenReady().then(() => {
+  store = createStore(path.join(app.getPath('userData'), 'daten'));
   createMainWindow();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createMainWindow();

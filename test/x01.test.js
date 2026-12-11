@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createGame, addVisit, computeState, undo, editVisit, previewVisit, InputError } from '../src/core/x01.js';
+import { createGame, addVisit, computeState, undo, editVisit, previewVisit, swapStarter, InputError } from '../src/core/x01.js';
 
 const single = (cfg = {}, bullWinner = 0) =>
   createGame({ sides: [{ players: ['Anna'] }, { players: ['Ben'] }], config: cfg, bullWinner });
@@ -125,4 +125,23 @@ test('previewVisit erkennt Checkout und Bust', () => {
   assert.equal(previewVisit(g, 40).minDarts, 1);
   assert.equal(previewVisit(g, 39).bust, true);
   assert.equal(previewVisit(g, 20).remainingAfter, 20);
+});
+
+test('Anwurf im 1. Leg tauschen ordnet die Aufnahmen neu zu', () => {
+  let g = play(single(), [60, 45]);
+  g = swapStarter(g);
+  const s = computeState(g);
+  assert.equal(s.currentLeg.starter, 1);
+  assert.deepEqual(s.remaining, [456, 441]);
+});
+
+test('Anwurf in einem späteren Leg tauschen, danach weiter abwechselnd', () => {
+  let g = single({ startScore: 40, legsBestOf: 5 });
+  g = addVisit(g, { score: 40, darts: 1 }); // Leg 1: Anna wirft an und gewinnt
+  assert.equal(computeState(g).currentLeg.starter, 1); // Leg 2: Ben
+  g = swapStarter(g);
+  assert.equal(computeState(g).currentLeg.starter, 0); // korrigiert: Anna
+  assert.equal(computeState(g).legs[0].starter, 0, 'Leg 1 bleibt unverändert');
+  g = addVisit(g, { score: 40, darts: 1 });
+  assert.equal(computeState(g).currentLeg.starter, 1, 'Leg 3 wechselt wieder');
 });

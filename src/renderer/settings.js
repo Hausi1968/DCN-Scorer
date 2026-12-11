@@ -1,7 +1,6 @@
 // Einstellungen: werden lokal auf dem Gerät gespeichert.
 import { STAT_KEYS } from '../core/stats.js';
-
-const KEY = 'dcn-scorer.settings';
+import { load, save } from './storage.js';
 
 export const DEFAULT_SETTINGS = Object.freeze({
   game: { startScore: 501, doubleOut: true, doubleIn: false, legsBestOf: 5, setsBestOf: 1 },
@@ -20,7 +19,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
 
 export function loadSettings() {
   try {
-    const raw = JSON.parse(localStorage.getItem(KEY) ?? 'null');
+    const raw = load('settings');
     if (!raw) return structuredClone(DEFAULT_SETTINGS);
     const s = structuredClone(DEFAULT_SETTINGS);
     Object.assign(s.game, raw.game ?? {});
@@ -37,5 +36,5 @@ export function loadSettings() {
 }
 
 export function saveSettings(settings) {
-  localStorage.setItem(KEY, JSON.stringify(settings));
+  save('settings', settings);
 }

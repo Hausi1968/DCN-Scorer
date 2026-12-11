@@ -15,6 +15,8 @@ Dart-Scorer des 1.DC Neuwerk 1986 e.V. für Vereins- und Ligaspiele. Läuft als 
 - Statistik: 3-Dart-Average, First-9-Average, 180er, 140+, 100+, höchstes Finish, Short Legs, Doppelquote
 - Checkout-Vorschläge ab 170 Rest
 - Mannschaftsbegegnung nach DKV-Vorlage (4 Einzel, 2 Doppel, 4 Einzel, Best of 5, 1 Punkt pro Spiel, Legs summiert)
+- Anwurf nachträglich per Pfeil-Taste tauschen
+- Stromausfallsicheres Speichern nach jeder Aufnahme (Datei im Benutzerordner, Sicherungskopie, Archiv pro Spiel)
 - Optionales Zuschauerfenster für 2. Bildschirm oder Beamer
 - Einstellbar, welche Werte am Board und im Zuschauerfenster erscheinen
 
