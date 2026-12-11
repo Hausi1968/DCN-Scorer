@@ -195,3 +195,15 @@ body { height: 100vh; min-height: 0; }
 .pick { display: flex; gap: 4px; flex: 1; }
 .pick input { flex: 1; min-width: 0; }
 .form select.picker { width: 110px; flex: 0 0 110px; font-size: 16px; background: var(--key); }
+
+/* Aufstellung blockweise */
+.games-table tr.block-row td { background: #F7E9EA; color: var(--red); padding: 8px 10px; }
+.games-table tr.block-row .btn { margin-left: 16px; padding: 6px 12px; font-size: 15px; }
+.games-table tr.planned td { color: var(--muted); }
+.lineup-table { width: 100%; border-collapse: collapse; }
+.lineup-table th, .lineup-table td { padding: 8px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
+.lineup-table input { font: inherit; font-size: 17px; padding: 6px 8px; border: 1px solid #ccc; border-radius: 8px; }
+.lineup-table select { font: inherit; font-size: 16px; padding: 6px; border-radius: 8px; }
+.lineup-table select.picker { width: 110px; background: var(--key); }
+.stack { display: flex; flex-direction: column; gap: 4px; }
+.form select.starter { width: auto; }

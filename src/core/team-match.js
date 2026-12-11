@@ -53,6 +53,39 @@ export function startTeamGame(match, gameIndex, { homePlayers, awayPlayers, bull
   return { ...match, games };
 }
 
+/**
+ * Blöcke der Begegnung: aufeinanderfolgende Spiele gleicher Art (DKV: 4 Einzel, 2 Doppel, 4 Einzel).
+ * So werden die Paarungen auch angesagt und eingetragen.
+ */
+export function matchBlocks(match) {
+  const blocks = [];
+  match.games.forEach((g, i) => {
+    const last = blocks.at(-1);
+    if (last && last.type === g.type) last.games.push(i);
+    else blocks.push({ type: g.type, games: [i] });
+  });
+  return blocks.map((b) => {
+    const first = match.games[b.games[0]].label;
+    const lastLabel = match.games[b.games.at(-1)].label;
+    return { ...b, label: b.games.length > 1 ? `${first} – ${lastLabel.replace(/^\D+/, '')}` : first };
+  });
+}
+
+/**
+ * Aufstellung für ein noch nicht begonnenes Spiel vormerken.
+ * starter: 0 = Heim hat Anwurf, 1 = Gast, null = Ausbullen beim Start.
+ */
+export function setLineup(match, gameIndex, { homePlayers, awayPlayers, starter = null }) {
+  const slot = match.games[gameIndex];
+  if (!slot) throw new InputError('Dieses Spiel gibt es nicht.');
+  if (slot.game) throw new InputError(`${slot.label} läuft schon – Aufstellung nicht mehr änderbar.`);
+  if (starter !== null && starter !== 0 && starter !== 1) throw new InputError('Anwurf: Heim, Gast oder Ausbullen.');
+  const games = match.games.map((g, i) => (i === gameIndex
+    ? { ...g, homePlayers: [...homePlayers], awayPlayers: [...awayPlayers], starter }
+    : g));
+  return { ...match, games };
+}
+
 /** Den Spielstand eines Spiels der Begegnung ersetzen (nach jeder Aufnahme). */
 export function updateTeamGame(match, gameIndex, game) {
   const games = match.games.map((g, i) => (i === gameIndex ? { ...g, game } : g));

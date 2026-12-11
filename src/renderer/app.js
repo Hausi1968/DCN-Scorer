@@ -3,7 +3,7 @@ import { gameHighlights, teamMatchHighlights, describeHighlight } from '../core/
 import { createGame, addVisit, undo, editVisit, previewVisit, computeState, swapStarter, InputError } from '../core/x01.js';
 import { isFinishable } from '../core/darts.js';
 import { STAT_KEYS, STAT_LABELS, computeStats } from '../core/stats.js';
-import { TEMPLATES, createTeamMatch, startTeamGame, updateTeamGame, teamMatchResult } from '../core/team-match.js';
+import { TEMPLATES, createTeamMatch, startTeamGame, updateTeamGame, teamMatchResult, matchBlocks, setLineup } from '../core/team-match.js';
 import { loadSettings, saveSettings } from './settings.js';
 import { buildBoard, describeFormat, formatStat } from './board-model.js';
 import * as storage from './storage.js';
@@ -653,22 +653,88 @@ function showMatch() {
     r.finished ? h('div', { class: 'result-banner' }, `Endstand · ${resultText}`) : null,
     h('p', {}, `Legs gesamt ${r.legs[0]} : ${r.legs[1]} · ${resultText}`),
     h('table', { class: 'games-table' },
-      h('tr', {}, h('th', {}, 'Spiel'), h('th', {}, m.home.club), h('th', {}, m.away.club), h('th', {}, 'Legs'), h('th', {}, 'Status')),
-      m.games.map((slot, i) => {
-        const g = r.games[i];
-        const names = (p) => (p ? p.join(' / ') : '–');
-        return h('tr', { class: 'clickable', onclick: () => openTeamGame(i) },
-          h('td', {}, slot.label),
-          h('td', { class: g.winner === 0 ? 'win' : '' }, names(slot.homePlayers)),
-          h('td', { class: g.winner === 1 ? 'win' : '' }, names(slot.awayPlayers)),
-          h('td', {}, g.legs ? `${g.legs[0]} : ${g.legs[1]}` : ''),
-          h('td', {}, g.status));
-      })),
+      h('tr', {}, h('th', {}, 'Spiel'), h('th', {}, m.home.club), h('th', {}, m.away.club), h('th', {}, 'Anwurf'), h('th', {}, 'Legs'), h('th', {}, 'Status')),
+      matchBlocks(m).map((block, bi) => [
+        h('tr', { class: 'block-row' },
+          h('td', { colspan: 6 },
+            h('b', {}, block.label),
+            block.games.some((i) => !m.games[i].game)
+              ? h('button', { class: 'btn', onclick: () => showLineup(bi) }, 'Aufstellung eintragen')
+              : null)),
+        block.games.map((i) => {
+          const slot = m.games[i];
+          const g = r.games[i];
+          const planned = !slot.game;
+          const names = (p) => (p ? p.join(' / ') : '–');
+          const starter = slot.game ? slot.game.bullWinner : slot.starter;
+          return h('tr', { class: `clickable${planned ? ' planned' : ''}`, onclick: () => openTeamGame(i) },
+            h('td', {}, slot.label),
+            h('td', { class: g.winner === 0 ? 'win' : '' }, names(slot.homePlayers)),
+            h('td', { class: g.winner === 1 ? 'win' : '' }, names(slot.awayPlayers)),
+            h('td', {}, starter === 0 ? 'Heim' : starter === 1 ? 'Gast' : planned && slot.homePlayers ? 'Ausbullen' : ''),
+            h('td', {}, g.legs ? `${g.legs[0]} : ${g.legs[1]}` : ''),
+            h('td', {}, planned && slot.homePlayers ? 'aufgestellt' : g.status));
+        }),
+      ])),
     highlightBlock(r.finished ? 'Bestleistungen der Begegnung' : 'Bestleistungen bisher', teamMatchHighlights(m, hlOpts()), [m.home.club, m.away.club], true),
     h('div', { class: 'form-actions' },
       r.finished ? h('button', { class: 'btn primary big', onclick: () => { closeSession(); showHome(); } }, 'Begegnung abschließen') : null,
       h('button', { class: 'btn big', onclick: showHome }, 'Start'))));
   pushSpectator();
+}
+
+/** Auswahl, wer im ersten Leg Anwurf hat. Wert: '' = Ausbullen, '0' = Heim, '1' = Gast. */
+function starterSelect(m, value) {
+  const sel = h('select', { class: 'starter' },
+    h('option', { value: '' }, 'Ausbullen'),
+    h('option', { value: '0' }, `Heim: ${m.home.club}`),
+    h('option', { value: '1' }, `Gast: ${m.away.club}`));
+  sel.value = value === 0 || value === 1 ? String(value) : '';
+  return sel;
+}
+const readStarter = (sel) => (sel.value === '' ? null : Number(sel.value));
+
+/** Aufstellung für einen ganzen Block (z. B. Einzel 1–4) eintragen, so wie die Paarungen angesagt werden. */
+function showLineup(bi) {
+  const m = session.match;
+  const block = matchBlocks(m)[bi];
+  const roster = loadRoster();
+  const rows = block.games.filter((i) => !m.games[i].game).map((i) => {
+    const slot = m.games[i];
+    const n = slot.type === 'double' ? 2 : 1;
+    const mk = (side, k, value) => h('input', { type: 'text', placeholder: `${side} ${k + 1}`, value: value ?? '' });
+    const home = Array.from({ length: n }, (_, k) => mk('Heim', k, slot.homePlayers?.[k]));
+    const away = Array.from({ length: n }, (_, k) => mk('Gast', k, slot.awayPlayers?.[k]));
+    return { i, slot, home, away, starter: starterSelect(m, slot.starter) };
+  });
+  const save = () => {
+    let next = session.match;
+    for (const r of rows) {
+      next = setLineup(next, r.i, {
+        homePlayers: r.home.map((x, k) => x.value.trim() || `Heim ${k + 1}`),
+        awayPlayers: r.away.map((x, k) => x.value.trim() || `Gast ${k + 1}`),
+        starter: readStarter(r.starter),
+      });
+    }
+    session.match = next;
+    saveSession();
+    toast('Aufstellung gespeichert');
+    showMatch();
+  };
+  view.replaceChildren(h('div', { class: 'card' },
+    h('h2', {}, `Aufstellung ${block.label}`),
+    block.type === 'double' ? h('p', {}, 'Wurfreihenfolge im Doppel: Heim Spieler 1, Gast Spieler 1, Heim Spieler 2, Gast Spieler 2.') : null,
+    h('table', { class: 'lineup-table' },
+      h('tr', {}, h('th', {}, 'Spiel'), h('th', {}, m.home.club), h('th', {}, m.away.club), h('th', {}, 'Anwurf')),
+      rows.map((r) => h('tr', {},
+        h('td', {}, h('b', {}, r.slot.label)),
+        h('td', {}, h('div', { class: 'stack' }, r.home.map((x) => withPicker(x, ...pickList(roster, m.home.club))))),
+        h('td', {}, h('div', { class: 'stack' }, r.away.map((x) => withPicker(x, ...pickList(roster, m.away.club))))),
+        h('td', {}, r.starter)))),
+    h('div', { class: 'form-actions' },
+      h('button', { class: 'btn primary big', onclick: save }, 'Aufstellung speichern'),
+      h('button', { class: 'btn big', onclick: showMatch }, 'Zurück'))));
+  rows[0]?.home[0].focus();
 }
 
 async function openTeamGame(i) {
@@ -680,13 +746,16 @@ async function openTeamGame(i) {
     datalist('dl-home', playersOfClub(roster, session.match.home.club).map((p) => p.name)),
     datalist('dl-away', playersOfClub(roster, session.match.away.club).map((p) => p.name)),
   ];
-  const inputs = (side) => Array.from({ length: n }, (_, k) => h('input', { type: 'text', placeholder: `${side} Spieler ${k + 1}`, list: side === 'Heim' ? 'dl-home' : 'dl-away' }));
+  const planned = (side, k) => (side === 'Heim' ? slot.homePlayers : slot.awayPlayers)?.[k] ?? '';
+  const inputs = (side) => Array.from({ length: n }, (_, k) => h('input', { type: 'text', placeholder: `${side} Spieler ${k + 1}`, value: planned(side, k), list: side === 'Heim' ? 'dl-home' : 'dl-away' }));
+  const starterSel = starterSelect(session.match, slot.starter);
   const home = inputs('Heim');
   const away = inputs('Gast');
   const start = async () => {
     const hp = home.map((x, k) => x.value.trim() || `Heim ${k + 1}`);
     const ap = away.map((x, k) => x.value.trim() || `Gast ${k + 1}`);
-    const bull = await askBull(hp.join(' / '), ap.join(' / '));
+    const chosen = readStarter(starterSel);
+    const bull = chosen ?? await askBull(hp.join(' / '), ap.join(' / '));
     if (bull === null) return;
     try {
       session.match = startTeamGame(session.match, i, { homePlayers: hp, awayPlayers: ap, bullWinner: bull });
@@ -703,9 +772,10 @@ async function openTeamGame(i) {
     n === 2 ? h('p', {}, 'Wurfreihenfolge: Heim Spieler 1, Gast Spieler 1, Heim Spieler 2, Gast Spieler 2.') : null,
     h('div', { class: 'form' },
       h('label', {}, session.match.home.club), h('div', { class: 'row' }, home.map((i) => withPicker(i, ...pickList(roster, session.match.home.club)))),
-      h('label', {}, session.match.away.club), h('div', { class: 'row' }, away.map((i) => withPicker(i, ...pickList(roster, session.match.away.club))))),
+      h('label', {}, session.match.away.club), h('div', { class: 'row' }, away.map((i) => withPicker(i, ...pickList(roster, session.match.away.club)))),
+      h('label', {}, 'Anwurf im 1. Leg'), starterSel),
     h('div', { class: 'form-actions' },
-      h('button', { class: 'btn primary big', onclick: start }, 'Weiter zum Ausbullen'),
+      h('button', { class: 'btn primary big', onclick: start }, 'Spiel starten'),
       h('button', { class: 'btn big', onclick: showMatch }, 'Zurück'))));
   home[0].focus();
 }

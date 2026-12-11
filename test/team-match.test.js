@@ -79,3 +79,16 @@ test('Laufende Begegnung ist noch nicht beendet', () => {
   assert.equal(r.games[0].status, 'läuft');
   assert.equal(r.games[1].status, 'offen');
 });
+
+test('Blöcke 4-2-4 und vorgemerkte Aufstellung mit Anwurf', async () => {
+  const { createTeamMatch, matchBlocks, setLineup, startTeamGame } = await import('../src/core/team-match.js');
+  let m = createTeamMatch({ home: { club: 'H' }, away: { club: 'G' } });
+  const b = matchBlocks(m);
+  assert.deepEqual(b.map((x) => [x.type, x.games.length, x.label]), [
+    ['single', 4, 'Einzel 1 – 4'], ['double', 2, 'Doppel 1 – 2'], ['single', 4, 'Einzel 5 – 8'],
+  ]);
+  m = setLineup(m, 4, { homePlayers: ['A', 'B'], awayPlayers: ['C', 'D'], starter: 1 });
+  assert.equal(m.games[4].starter, 1);
+  m = startTeamGame(m, 4, { homePlayers: ['A', 'B'], awayPlayers: ['C', 'D'], bullWinner: 1 });
+  assert.throws(() => setLineup(m, 4, { homePlayers: ['X', 'Y'], awayPlayers: ['C', 'D'] }), /läuft schon/);
+});
