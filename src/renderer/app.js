@@ -176,6 +176,7 @@ function gameConfigFields(cfg) {
 
 function showNewGame() {
   const cfg = gameConfigFields(settings.game);
+  const allPlayers = loadRoster().players;
   const doubles = h('input', { type: 'checkbox' });
   const a1 = h('input', { type: 'text', placeholder: 'Spieler 1 (Name freiwillig)' });
   const a2 = h('input', { type: 'text', placeholder: 'Partner', hidden: true });
@@ -199,8 +200,8 @@ function showNewGame() {
     h('h2', {}, 'Neues Spiel'),
     h('div', { class: 'form' },
       h('label', {}, 'Doppel'), h('div', { class: 'checks' }, h('label', {}, doubles, 'zwei Spieler je Seite')),
-      h('label', {}, 'Seite 1'), h('div', { class: 'row' }, a1, a2),
-      h('label', {}, 'Seite 2'), h('div', { class: 'row' }, b1, b2),
+      h('label', {}, 'Seite 1'), h('div', { class: 'row' }, [a1, a2].map((i) => withPicker(i, allPlayers, { groupByClub: true }))),
+      h('label', {}, 'Seite 2'), h('div', { class: 'row' }, [b1, b2].map((i) => withPicker(i, allPlayers, { groupByClub: true }))),
       ...cfg.fields),
     h('div', { class: 'form-actions' },
       h('button', { class: 'btn primary big', onclick: start }, 'Weiter zum Ausbullen'),
@@ -521,6 +522,27 @@ function datalist(id, values) {
   return h('datalist', { id }, [...new Set(values)].map((v) => h('option', { value: v })));
 }
 
+/**
+ * Eingabefeld plus Auswahlliste (Dropdown) mit Spielern. Auswahl füllt das Feld,
+ * freies Eintippen bleibt möglich. players: [{ name, club, team }]
+ */
+function withPicker(input, players, { groupByClub = false } = {}) {
+  if (!players.length) return input;
+  const opt = (p) => h('option', { value: p.name }, p.team ? `${p.name} (${p.team})` : p.name);
+  let options;
+  if (groupByClub) {
+    const clubs = [...new Set(players.map((p) => p.club))];
+    options = clubs.map((c) => h('optgroup', { label: c }, players.filter((p) => p.club === c).map(opt)));
+  } else options = players.map(opt);
+  const sel = h('select', { class: 'picker', title: 'Spieler aus der Liste wählen' }, h('option', { value: '' }, '▾ Liste'), options);
+  sel.addEventListener('change', () => { if (sel.value) input.value = sel.value; sel.value = ''; input.focus(); });
+  const wrap = h('div', { class: 'pick' }, input, sel);
+  // Doppel: Partner-Feld wird ein-/ausgeblendet – Auswahl mitnehmen.
+  new MutationObserver(() => { wrap.hidden = input.hidden; }).observe(input, { attributes: true, attributeFilter: ['hidden'] });
+  wrap.hidden = input.hidden;
+  return wrap;
+}
+
 async function readRosterFile(file) {
   const lower = file.name.toLowerCase();
   if (lower.endsWith('.csv') || lower.endsWith('.txt')) return [parseCsv(await file.text())];
@@ -674,8 +696,8 @@ async function openTeamGame(i) {
     h('h2', {}, slot.label), lists,
     n === 2 ? h('p', {}, 'Wurfreihenfolge: Heim Spieler 1, Gast Spieler 1, Heim Spieler 2, Gast Spieler 2.') : null,
     h('div', { class: 'form' },
-      h('label', {}, session.match.home.club), h('div', { class: 'row' }, home),
-      h('label', {}, session.match.away.club), h('div', { class: 'row' }, away)),
+      h('label', {}, session.match.home.club), h('div', { class: 'row' }, home.map((i) => withPicker(i, playersOfClub(roster, session.match.home.club)))),
+      h('label', {}, session.match.away.club), h('div', { class: 'row' }, away.map((i) => withPicker(i, playersOfClub(roster, session.match.away.club))))),
     h('div', { class: 'form-actions' },
       h('button', { class: 'btn primary big', onclick: start }, 'Weiter zum Ausbullen'),
       h('button', { class: 'btn big', onclick: showMatch }, 'Zurück'))));

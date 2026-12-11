@@ -190,3 +190,8 @@ body { height: 100vh; min-height: 0; }
 .roster-players { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip { background: var(--key); border-radius: 14px; padding: 4px 10px; }
 .chip small { color: var(--muted); }
+
+/* Eingabe + Dropdown mit Spielern */
+.pick { display: flex; gap: 4px; flex: 1; }
+.pick input { flex: 1; min-width: 0; }
+.form select.picker { width: 110px; flex: 0 0 110px; font-size: 16px; background: var(--key); }
