@@ -86,6 +86,37 @@ export function setLineup(match, gameIndex, { homePlayers, awayPlayers, starter 
   return { ...match, games };
 }
 
+/**
+ * Doppelte Spieler in einem Block finden: Pro Mannschaft darf ein Name im Block nur einmal vorkommen
+ * (4 Einzel: jeder Spieler einmal; 2 Doppel: jeder Spieler in einem Doppel).
+ * entries: [{ label, homePlayers, awayPlayers }] – leere Namen werden ignoriert.
+ * Liefert Hinweistexte, leer = alles in Ordnung.
+ */
+export function blockDuplicates(entries) {
+  const msgs = [];
+  for (const [side, key] of [['Heim', 'homePlayers'], ['Gast', 'awayPlayers']]) {
+    const seen = new Map();
+    for (const e of entries) {
+      for (const raw of e[key] ?? []) {
+        const name = String(raw ?? '').trim();
+        if (!name) continue;
+        const k = name.toLowerCase().replace(/\s+/g, ' ');
+        if (seen.has(k)) msgs.push(`${side}: „${name}“ steht in ${seen.get(k)} und in ${e.label}.`);
+        else seen.set(k, e.label);
+      }
+    }
+  }
+  return msgs;
+}
+
+/** Bisherige Aufstellung eines Blocks (ohne das Spiel gameIndex). */
+export function blockEntries(match, gameIndex) {
+  const block = matchBlocks(match).find((b) => b.games.includes(gameIndex));
+  return block.games.filter((i) => i !== gameIndex).map((i) => ({
+    label: match.games[i].label, homePlayers: match.games[i].homePlayers, awayPlayers: match.games[i].awayPlayers,
+  }));
+}
+
 /** Den Spielstand eines Spiels der Begegnung ersetzen (nach jeder Aufnahme). */
 export function updateTeamGame(match, gameIndex, game) {
   const games = match.games.map((g, i) => (i === gameIndex ? { ...g, game } : g));

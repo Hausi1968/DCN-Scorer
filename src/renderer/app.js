@@ -3,7 +3,7 @@ import { gameHighlights, teamMatchHighlights, describeHighlight } from '../core/
 import { createGame, addVisit, undo, editVisit, previewVisit, computeState, swapStarter, InputError } from '../core/x01.js';
 import { isFinishable } from '../core/darts.js';
 import { STAT_KEYS, STAT_LABELS, computeStats } from '../core/stats.js';
-import { TEMPLATES, createTeamMatch, startTeamGame, updateTeamGame, teamMatchResult, matchBlocks, setLineup } from '../core/team-match.js';
+import { TEMPLATES, createTeamMatch, startTeamGame, updateTeamGame, teamMatchResult, matchBlocks, setLineup, blockDuplicates, blockEntries } from '../core/team-match.js';
 import { loadSettings, saveSettings } from './settings.js';
 import { buildBoard, describeFormat, formatStat } from './board-model.js';
 import * as storage from './storage.js';
@@ -694,6 +694,16 @@ function starterSelect(m, value) {
 }
 const readStarter = (sel) => (sel.value === '' ? null : Number(sel.value));
 
+/** Doppelte Namen melden und die betroffenen Felder rot markieren. true = abbrechen. */
+async function rejectDuplicates(msgs, inputs) {
+  for (const x of inputs) x.classList.remove('dup');
+  if (!msgs.length) return false;
+  const names = new Set(msgs.map((t) => t.match(/„(.+?)“/)?.[1].toLowerCase()));
+  for (const x of inputs) if (names.has(x.value.trim().toLowerCase().replace(/\s+/g, ' '))) x.classList.add('dup');
+  await ask('Spieler doppelt aufgestellt', [{ label: 'OK', value: true, primary: true }], { text: msgs.join(' '), cancel: false });
+  return true;
+}
+
 /** Aufstellung für einen ganzen Block (z. B. Einzel 1–4) eintragen, so wie die Paarungen angesagt werden. */
 function showLineup(bi) {
   const m = session.match;
@@ -707,7 +717,11 @@ function showLineup(bi) {
     const away = Array.from({ length: n }, (_, k) => mk('Gast', k, slot.awayPlayers?.[k]));
     return { i, slot, home, away, starter: starterSelect(m, slot.starter) };
   });
-  const save = () => {
+  const save = async () => {
+    // Im Block darf jeder Spieler pro Mannschaft nur einmal vorkommen (auch gegen schon laufende Spiele).
+    const done = block.games.filter((i) => m.games[i].game).map((i) => ({ label: m.games[i].label, homePlayers: m.games[i].homePlayers, awayPlayers: m.games[i].awayPlayers }));
+    const msgs = blockDuplicates([...done, ...rows.map((r) => ({ label: r.slot.label, homePlayers: r.home.map((x) => x.value), awayPlayers: r.away.map((x) => x.value) }))]);
+    if (await rejectDuplicates(msgs, rows.flatMap((r) => [...r.home, ...r.away]))) return;
     let next = session.match;
     for (const r of rows) {
       next = setLineup(next, r.i, {
@@ -754,6 +768,9 @@ async function openTeamGame(i) {
   const start = async () => {
     const hp = home.map((x, k) => x.value.trim() || `Heim ${k + 1}`);
     const ap = away.map((x, k) => x.value.trim() || `Gast ${k + 1}`);
+    const msgs = blockDuplicates([...blockEntries(session.match, i).filter((e) => e.homePlayers),
+      { label: slot.label, homePlayers: home.map((x) => x.value), awayPlayers: away.map((x) => x.value) }]);
+    if (await rejectDuplicates(msgs, [...home, ...away])) return;
     const chosen = readStarter(starterSel);
     const bull = chosen ?? await askBull(hp.join(' / '), ap.join(' / '));
     if (bull === null) return;

@@ -92,3 +92,18 @@ test('Blöcke 4-2-4 und vorgemerkte Aufstellung mit Anwurf', async () => {
   m = startTeamGame(m, 4, { homePlayers: ['A', 'B'], awayPlayers: ['C', 'D'], bullWinner: 1 });
   assert.throws(() => setLineup(m, 4, { homePlayers: ['X', 'Y'], awayPlayers: ['C', 'D'] }), /läuft schon/);
 });
+
+test('doppelte Namen im Block werden erkannt, leere ignoriert', async () => {
+  const { blockDuplicates, createTeamMatch, setLineup, blockEntries } = await import('../src/core/team-match.js');
+  assert.deepEqual(blockDuplicates([
+    { label: 'Einzel 1', homePlayers: ['Anna'], awayPlayers: ['X'] },
+    { label: 'Einzel 2', homePlayers: [''], awayPlayers: ['x '] },
+    { label: 'Einzel 3', homePlayers: [' anna'], awayPlayers: ['Y'] },
+  ]).length, 2);
+  // Gleicher Name bei Heim und Gast ist erlaubt (verschiedene Mannschaften).
+  assert.deepEqual(blockDuplicates([{ label: 'Doppel 1', homePlayers: ['A', 'B'], awayPlayers: ['A', 'C'] }]), []);
+  let m = createTeamMatch({ home: { club: 'H' }, away: { club: 'G' } });
+  m = setLineup(m, 0, { homePlayers: ['Anna'], awayPlayers: ['X'] });
+  m = setLineup(m, 6, { homePlayers: ['Anna'], awayPlayers: ['X'] }); // anderer Block: erlaubt
+  assert.deepEqual(blockDuplicates([...blockEntries(m, 1), { label: 'Einzel 2', homePlayers: ['Anna'], awayPlayers: ['Z'] }]).length, 1);
+});
