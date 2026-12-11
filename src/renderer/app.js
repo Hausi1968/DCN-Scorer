@@ -240,7 +240,7 @@ function showGame() {
     h('div', { class: 'score-line' },
       game.config.setsBestOf > 1 ? h('span', {}, `Sets ${s.sets}`) : null,
       h('span', {}, `Legs ${s.legs}`),
-      h('span', { class: 'darts' }, `Darts ${s.darts}`)),
+      h('span', { class: 'darts' }, 'Geworfene Darts ', h('b', {}, String(s.darts)))),
     h('div', { class: 'checkout' }, s.checkout ? s.checkout.join('  ') : ''),
     settings.showLastVisits ? h('div', { class: 'last-visits', title: 'Letzte 4 Aufnahmen in diesem Leg' },
       h('span', { class: 'lv-label' }, 'Letzte Würfe'),
