@@ -3,7 +3,6 @@ import { app, BrowserWindow, ipcMain, screen } from 'electron';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createStore } from './store.js';
-import readXlsxFile from 'read-excel-file/node';
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
 const preload = path.join(dir, 'preload.cjs');
@@ -71,6 +70,13 @@ ipcMain.on('store:archive', (e, id, record) => {
 
 // Excel-Datei (xlsx) einlesen: liefert die Zeilen aller Tabellenblätter.
 ipcMain.handle('roster:readXlsx', async (_e, bytes) => {
+  // Erst hier laden: fehlt der Baustein (npm install vergessen), startet das Programm trotzdem.
+  let readXlsxFile;
+  try {
+    ({ default: readXlsxFile } = await import('read-excel-file/node'));
+  } catch {
+    throw new Error('Excel-Baustein fehlt. Bitte im Programmordner einmal „npm install“ ausführen.');
+  }
   const sheets = await readXlsxFile(Buffer.from(bytes));
   return sheets.map((s) => ({ sheet: s.sheet, rows: s.data }));
 });
