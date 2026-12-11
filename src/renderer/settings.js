@@ -1,0 +1,41 @@
+// Einstellungen: werden lokal auf dem Gerät gespeichert.
+import { STAT_KEYS } from '../core/stats.js';
+
+const KEY = 'dcn-scorer.settings';
+
+export const DEFAULT_SETTINGS = Object.freeze({
+  game: { startScore: 501, doubleOut: true, doubleIn: false, legsBestOf: 5, setsBestOf: 1 },
+  boardStats: ['average', 'first9', 'count180', 'highFinish', 'checkoutRate'],
+  checkoutSuggestions: true,
+  doubleQuery: true,
+  doubleQueryFrom: 50,
+  shortLegDarts: 18,
+  spectator: {
+    enabled: false,
+    showCheckout: true,
+    showLegHistory: true,
+    stats: ['average', 'count180', 'highFinish'],
+  },
+});
+
+export function loadSettings() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(KEY) ?? 'null');
+    if (!raw) return structuredClone(DEFAULT_SETTINGS);
+    const s = structuredClone(DEFAULT_SETTINGS);
+    Object.assign(s.game, raw.game ?? {});
+    Object.assign(s.spectator, raw.spectator ?? {});
+    for (const k of ['checkoutSuggestions', 'doubleQuery', 'doubleQueryFrom', 'shortLegDarts']) {
+      if (raw[k] !== undefined) s[k] = raw[k];
+    }
+    if (Array.isArray(raw.boardStats)) s.boardStats = raw.boardStats.filter((k) => STAT_KEYS.includes(k));
+    if (Array.isArray(raw.spectator?.stats)) s.spectator.stats = raw.spectator.stats.filter((k) => STAT_KEYS.includes(k));
+    return s;
+  } catch {
+    return structuredClone(DEFAULT_SETTINGS);
+  }
+}
+
+export function saveSettings(settings) {
+  localStorage.setItem(KEY, JSON.stringify(settings));
+}

@@ -1,0 +1,53 @@
+// Baut aus dem Spielstand die Anzeige-Daten für Board und Zuschauerfenster.
+import { computeState } from '../core/x01.js';
+import { computeStats, STAT_LABELS } from '../core/stats.js';
+import { suggestCheckout } from '../core/checkout.js';
+
+export function formatStat(key, value) {
+  if (value === null || value === undefined) return '–';
+  if (key === 'checkoutRate') return `${value.toFixed(1).replace('.', ',')} %`;
+  if (key === 'average' || key === 'first9') return value.toFixed(2).replace('.', ',');
+  return String(value);
+}
+
+/** statKeys: welche Statistikwerte angezeigt werden. */
+export function buildBoard(game, { statKeys = [], checkout = true, shortLegDarts = 18 } = {}) {
+  const state = computeState(game);
+  const stats = computeStats(state, { shortLegDarts });
+  const cfg = game.config;
+  const sides = game.sides.map((side, i) => ({
+    name: side.name,
+    players: side.players,
+    remaining: state.remaining ? state.remaining[i] : null,
+    sets: state.sets[i],
+    // Ohne Sets zählen alle Legs des Spiels, mit Sets nur die im laufenden Set.
+    legs: cfg.setsBestOf > 1 ? state.legsInSet[i] : state.legsTotal[i],
+    legsTotal: state.legsTotal[i],
+    active: state.toThrow === i,
+    winner: state.winner === i,
+    starter: state.currentLeg ? state.currentLeg.starter === i : false,
+    checkout:
+      checkout && state.remaining && cfg.doubleOut ? suggestCheckout(state.remaining[i]) : null,
+    stats: statKeys.map((k) => ({ key: k, label: STAT_LABELS[k], value: formatStat(k, stats.sides[i][k]) })),
+  }));
+  const leg = state.currentLeg;
+  return {
+    sides,
+    finished: state.finished,
+    winner: state.winner,
+    playerToThrow: state.playerToThrow,
+    legNumber: leg ? leg.number : state.legs.length,
+    format: describeFormat(cfg),
+    legVisits: leg ? leg.visits.map((v) => ({ index: v.index, side: v.side, player: v.playerName, score: v.score, bust: v.bust, remaining: v.remainingAfter })) : [],
+    stats,
+    state,
+  };
+}
+
+export function describeFormat(cfg) {
+  const parts = [`${cfg.startScore}`, cfg.doubleOut ? 'Double-Out' : 'Single-Out'];
+  if (cfg.doubleIn) parts.push('Double-In');
+  parts.push(`Best of ${cfg.legsBestOf} Legs`);
+  if (cfg.setsBestOf > 1) parts.push(`Best of ${cfg.setsBestOf} Sets`);
+  return parts.join(' · ');
+}

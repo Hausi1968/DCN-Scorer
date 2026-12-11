@@ -1,0 +1,550 @@
+// Oberfläche des Scorers: Start, Spiel einrichten, Zählen, Begegnung, Einstellungen.
+import { createGame, addVisit, undo, editVisit, previewVisit, computeState, InputError } from '../core/x01.js';
+import { isFinishable } from '../core/darts.js';
+import { STAT_KEYS, STAT_LABELS } from '../core/stats.js';
+import { TEMPLATES, createTeamMatch, startTeamGame, updateTeamGame, teamMatchResult } from '../core/team-match.js';
+import { loadSettings, saveSettings } from './settings.js';
+import { buildBoard, describeFormat } from './board-model.js';
+
+const view = document.getElementById('view');
+const modal = document.getElementById('modal');
+const toastEl = document.getElementById('toast');
+const SESSION_KEY = 'dcn-scorer.session';
+
+let settings = loadSettings();
+// Laufende Sitzung: entweder ein Einzelspiel oder eine Begegnung mit aktivem Spiel.
+let session = loadSession();
+let entry = '';
+
+// ---------- Hilfen ----------
+
+function h(tag, attrs = {}, ...children) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v === undefined || v === null || v === false) continue;
+    if (k === 'class') el.className = v;
+    else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k === 'checked' || k === 'value' || k === 'disabled' || k === 'selected') el[k] = v;
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  for (const c of children.flat(Infinity)) {
+    if (c === null || c === undefined || c === false) continue;
+    el.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  }
+  return el;
+}
+
+function toast(msg) {
+  toastEl.textContent = msg;
+  toastEl.hidden = false;
+  clearTimeout(toast.t);
+  toast.t = setTimeout(() => (toastEl.hidden = true), 2600);
+}
+
+function loadSession() {
+  try { return JSON.parse(localStorage.getItem(SESSION_KEY) ?? 'null'); } catch { return null; }
+}
+function saveSession() {
+  if (session) localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+  else localStorage.removeItem(SESSION_KEY);
+}
+
+/** Fragt mit großen Tasten nach; liefert den gewählten Wert oder null bei Abbruch. */
+function ask(title, options, { text, cancel = true } = {}) {
+  return new Promise((resolve) => {
+    const close = (val) => { modal.hidden = true; modal.replaceChildren(); window.removeEventListener('keydown', onKey, true); resolve(val); };
+    const onKey = (e) => {
+      const opt = options.find((o) => String(o.key ?? o.value) === e.key);
+      if (opt) { e.preventDefault(); e.stopPropagation(); close(opt.value); }
+      else if (e.key === 'Escape' && cancel) { e.preventDefault(); e.stopPropagation(); close(null); }
+    };
+    window.addEventListener('keydown', onKey, true);
+    modal.replaceChildren(h('div', { class: 'dialog' },
+      h('h3', {}, title),
+      text ? h('p', {}, text) : null,
+      h('div', { class: 'choices' },
+        options.map((o) => h('button', { class: `btn ${o.primary ? 'primary' : ''}`, onclick: () => close(o.value) }, o.label)),
+        cancel ? h('button', { class: 'btn', onclick: () => close(null) }, 'Abbrechen') : null),
+    ));
+    modal.hidden = false;
+  });
+}
+
+/** Zahl eingeben (für Korrekturen). */
+function askNumber(title, initial) {
+  return new Promise((resolve) => {
+    const input = h('input', { type: 'number', min: 0, max: 180, value: String(initial ?? ''), class: 'entry' });
+    const close = (val) => { modal.hidden = true; modal.replaceChildren(); resolve(val); };
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') close(Number(input.value));
+      if (e.key === 'Escape') close(null);
+    });
+    modal.replaceChildren(h('div', { class: 'dialog' },
+      h('h3', {}, title), input,
+      h('div', { class: 'choices' },
+        h('button', { class: 'btn primary', onclick: () => close(Number(input.value)) }, 'Übernehmen'),
+        h('button', { class: 'btn', onclick: () => close(null) }, 'Abbrechen'))));
+    modal.hidden = false;
+    input.focus();
+    input.select();
+  });
+}
+
+// ---------- Navigation ----------
+
+document.querySelectorAll('[data-nav]').forEach((b) =>
+  b.addEventListener('click', () => (b.dataset.nav === 'home' ? showHome() : showSettings())));
+
+// Logo und Überschrift-Grafik: fehlt die Datei, Text bzw. nichts anzeigen.
+const broken = (img) => img.complete && img.naturalWidth === 0;
+const onMissing = (img, fn) => { if (broken(img)) fn(); else img.addEventListener('error', fn); };
+document.querySelectorAll('img[data-hide-on-error]').forEach((img) => onMissing(img, () => (img.hidden = true)));
+document.querySelectorAll('img[data-fallback-text]').forEach((img) => onMissing(img, () => {
+  img.hidden = true;
+  document.querySelector('.title-text').hidden = false;
+}));
+
+function showHome() {
+  entry = '';
+  const resume = session ? h('button', { class: 'btn big red', onclick: resumeSession }, 'Weiterspielen') : null;
+  view.replaceChildren(h('div', { class: 'home' },
+    resume,
+    h('button', { class: 'btn big primary', onclick: showNewGame }, 'Neues Spiel'),
+    h('button', { class: 'btn big primary', onclick: showNewMatch }, 'Neue Begegnung'),
+    h('button', { class: 'btn big', onclick: showSettings }, 'Einstellungen')));
+  pushSpectator();
+}
+
+function resumeSession() {
+  if (!session) return showHome();
+  if (session.kind === 'match') {
+    if (session.activeGame !== null && session.activeGame !== undefined) return showGame();
+    return showMatch();
+  }
+  return showGame();
+}
+
+// ---------- Einzelspiel einrichten ----------
+
+function gameConfigFields(cfg) {
+  const startSel = h('select', { name: 'startScore' }, [301, 501, 701].map((v) => h('option', { value: String(v), selected: v === cfg.startScore }, v)));
+  const legs = h('input', { type: 'number', name: 'legsBestOf', min: 1, max: 21, step: 2, value: String(cfg.legsBestOf) });
+  const sets = h('input', { type: 'number', name: 'setsBestOf', min: 1, max: 13, step: 2, value: String(cfg.setsBestOf) });
+  const dOut = h('input', { type: 'checkbox', name: 'doubleOut', checked: cfg.doubleOut });
+  const dIn = h('input', { type: 'checkbox', name: 'doubleIn', checked: cfg.doubleIn });
+  const fields = [
+    h('label', {}, 'Startpunkte'), startSel,
+    h('label', {}, 'Legs pro Set (Best of)'), legs,
+    h('label', {}, 'Sets pro Spiel (Best of)'), sets,
+    h('label', {}, 'Ausmachen'), h('div', { class: 'checks' }, h('label', {}, dOut, 'Double-Out'), h('label', {}, dIn, 'Double-In')),
+  ];
+  const read = () => ({
+    startScore: Number(startSel.value),
+    legsBestOf: Math.max(1, Number(legs.value) | 0),
+    setsBestOf: Math.max(1, Number(sets.value) | 0),
+    doubleOut: dOut.checked,
+    doubleIn: dIn.checked,
+  });
+  return { fields, read };
+}
+
+function showNewGame() {
+  const cfg = gameConfigFields(settings.game);
+  const doubles = h('input', { type: 'checkbox' });
+  const a1 = h('input', { type: 'text', placeholder: 'Spieler 1' });
+  const a2 = h('input', { type: 'text', placeholder: 'Partner', hidden: true });
+  const b1 = h('input', { type: 'text', placeholder: 'Spieler 2' });
+  const b2 = h('input', { type: 'text', placeholder: 'Partner', hidden: true });
+  doubles.addEventListener('change', () => { a2.hidden = b2.hidden = !doubles.checked; });
+  const start = async () => {
+    const pa = [a1.value.trim() || 'Spieler 1', ...(doubles.checked ? [a2.value.trim() || 'Partner 1'] : [])];
+    const pb = [b1.value.trim() || 'Spieler 2', ...(doubles.checked ? [b2.value.trim() || 'Partner 2'] : [])];
+    const config = cfg.read();
+    const bull = await askBull(pa.join(' / '), pb.join(' / '));
+    if (bull === null) return;
+    session = { kind: 'single', game: createGame({ sides: [{ players: pa }, { players: pb }], config, bullWinner: bull }) };
+    saveSession();
+    showGame();
+  };
+  view.replaceChildren(h('div', { class: 'card' },
+    h('h2', {}, 'Neues Spiel'),
+    h('div', { class: 'form' },
+      h('label', {}, 'Doppel'), h('div', { class: 'checks' }, h('label', {}, doubles, 'zwei Spieler je Seite')),
+      h('label', {}, 'Seite 1'), h('div', { class: 'row' }, a1, a2),
+      h('label', {}, 'Seite 2'), h('div', { class: 'row' }, b1, b2),
+      ...cfg.fields),
+    h('div', { class: 'form-actions' },
+      h('button', { class: 'btn primary big', onclick: start }, 'Weiter zum Ausbullen'),
+      h('button', { class: 'btn big', onclick: showHome }, 'Zurück'))));
+  a1.focus();
+}
+
+function askBull(nameA, nameB) {
+  return ask('Wer hat das Ausbullen gewonnen?', [
+    { label: nameA, value: 0, key: '1', primary: true },
+    { label: nameB, value: 1, key: '2', primary: true },
+  ], { text: 'Diese Seite wirft im ersten Leg zuerst. Danach wechselt der Anwurf automatisch. (Taste 1 oder 2)' });
+}
+
+// ---------- Zählen ----------
+
+function currentGame() {
+  if (!session) return null;
+  if (session.kind === 'single') return session.game;
+  return session.match.games[session.activeGame]?.game ?? null;
+}
+
+function setCurrentGame(game) {
+  if (session.kind === 'single') session.game = game;
+  else session.match = updateTeamGame(session.match, session.activeGame, game);
+  saveSession();
+}
+
+function showGame() {
+  const game = currentGame();
+  if (!game) return showHome();
+  const board = buildBoard(game, {
+    statKeys: settings.boardStats,
+    checkout: settings.checkoutSuggestions,
+    shortLegDarts: settings.shortLegDarts,
+  });
+
+  const panels = board.sides.map((s) => h('section', { class: `player ${s.active ? 'active' : ''}` },
+    h('div', { class: 'name' }, h('span', {}, s.name), s.starter ? h('span', { title: 'Anwurf in diesem Leg' }, h('span', { class: 'dot' })) : null),
+    h('div', { class: 'thrower' }, s.active && s.players.length > 1 ? `Am Board: ${board.playerToThrow}` : s.players.length > 1 ? s.players.join(' / ') : ''),
+    h('div', { class: 'remaining' }, s.remaining ?? (s.winner ? 'Sieg' : '')),
+    h('div', { class: 'score-line' },
+      game.config.setsBestOf > 1 ? h('span', {}, `Sets ${s.sets}`) : null,
+      h('span', {}, `Legs ${s.legs}`)),
+    h('div', { class: 'checkout' }, s.checkout ? s.checkout.join('  ') : ''),
+    s.stats.length ? h('dl', { class: 'statlist' }, s.stats.map((st) => [h('dt', {}, st.label), h('dd', {}, st.value)])) : null));
+
+  const head = h('div', { class: 'format' },
+    h('span', {}, board.format),
+    h('span', {}, board.finished ? 'Spiel beendet' : `Leg ${board.legNumber}`),
+    session.kind === 'match' ? h('button', { class: 'btn', onclick: () => { session.activeGame = null; saveSession(); showMatch(); } }, 'Zur Begegnung') : null);
+
+  let side;
+  if (board.finished) {
+    side = h('aside', { class: 'side-panel' },
+      h('div', { class: 'result-banner' }, `${board.sides[board.winner].name} gewinnt`),
+      h('button', { class: 'btn red', onclick: () => doUndo() }, 'Letzte Aufnahme zurücknehmen'),
+      session.kind === 'match'
+        ? h('button', { class: 'btn primary big', onclick: () => { session.activeGame = null; saveSession(); showMatch(); } }, 'Weiter zur Begegnung')
+        : h('button', { class: 'btn primary big', onclick: () => { session = null; saveSession(); showHome(); } }, 'Spiel abschließen'));
+  } else {
+    const entryEl = h('div', { class: 'entry', id: 'entry' }, entry || '0');
+    const key = (label, onclick, cls = '') => h('button', { class: cls, onclick }, label);
+    side = h('aside', { class: 'side-panel' },
+      entryEl,
+      h('div', { class: 'keypad' },
+        ...[7, 8, 9, 4, 5, 6, 1, 2, 3].map((n) => key(String(n), () => typeDigit(String(n)))),
+        key('←', () => backspace()),
+        key('0', () => typeDigit('0')),
+        key('OK', () => submit(), 'ok')),
+      h('div', { class: 'quick' }, [26, 41, 45, 60, 81, 85, 100, 140].map((v) => h('button', { onclick: () => { entry = String(v); submit(); } }, v))),
+      h('button', { class: 'btn red', onclick: () => doUndo(), disabled: game.visits.length === 0 }, 'Rückgängig'));
+  }
+
+  const history = h('div', { class: 'history' }, historyTable(board, game));
+  view.replaceChildren(h('div', { class: 'game' }, head, panels[0], panels[1], side, h('div', { class: 'history-wrap' }, history)));
+  pushSpectator(board);
+}
+
+function historyTable(board, game) {
+  // Aufnahmen des aktuellen Legs, Zeile = Runde, links Seite 1, rechts Seite 2.
+  const rows = [];
+  for (const v of board.legVisits) {
+    let row = rows.at(-1);
+    if (!row || row[v.side]) { row = [null, null]; rows.push(row); }
+    row[v.side] = v;
+  }
+  const cell = (v) => v
+    ? h('td', { class: 'clickable', title: 'Antippen zum Korrigieren', onclick: () => correctVisit(game, v.index) },
+      h('span', { class: v.bust ? 'bust' : '' }, v.score), ` → ${v.remaining}`)
+    : h('td', {}, '');
+  return h('table', {},
+    h('tr', {}, h('td', {}, h('b', {}, board.sides[0].name)), h('td', {}, h('b', {}, board.sides[1].name))),
+    rows.reverse().map((r) => h('tr', {}, cell(r[0]), cell(r[1]))));
+}
+
+function renderEntry() {
+  const el = document.getElementById('entry');
+  if (el) el.textContent = entry || '0';
+}
+
+function typeDigit(d) {
+  if (entry.length >= 3) return;
+  entry = entry === '0' ? d : entry + d;
+  renderEntry();
+}
+
+function backspace() {
+  entry = entry.slice(0, -1);
+  renderEntry();
+}
+
+async function submit() {
+  const game = currentGame();
+  if (!game) return;
+  const score = Number(entry || '0');
+  entry = '';
+  renderEntry();
+  const p = previewVisit(game, score);
+  if (p.error) return toast(p.error);
+  const visit = { score };
+  if (p.checkout) {
+    const opts = [];
+    for (let d = p.minDarts; d <= 3; d++) opts.push({ label: `${d}. Dart`, value: d, key: String(d), primary: true });
+    const darts = opts.length === 1 ? opts[0].value : await ask('Mit dem wievielten Dart ausgemacht?', opts);
+    if (darts === null) return;
+    visit.darts = darts;
+    if (settings.doubleQuery && game.config.doubleOut) {
+      const dd = [];
+      for (let d = 1; d <= darts; d++) dd.push({ label: String(d), value: d, key: String(d), primary: true });
+      const atDouble = dd.length === 1 ? 1 : await ask('Wie viele Darts gingen aufs Doppel?', dd);
+      if (atDouble === null) return;
+      visit.dartsAtDouble = atDouble;
+    }
+  } else if (settings.doubleQuery && game.config.doubleOut
+    && p.remainingBefore <= settings.doubleQueryFrom && isFinishable(p.remainingBefore, true)) {
+    const atDouble = await ask('Wie viele Darts gingen aufs Doppel?',
+      [0, 1, 2, 3].map((d) => ({ label: String(d), value: d, key: String(d), primary: d > 0 })));
+    if (atDouble === null) return;
+    visit.dartsAtDouble = atDouble;
+  }
+  try {
+    setCurrentGame(addVisit(game, visit));
+  } catch (e) {
+    if (e instanceof InputError) return toast(e.message);
+    throw e;
+  }
+  if (p.bust) toast('Überworfen – zählt 0');
+  showGame();
+}
+
+function doUndo() {
+  const game = currentGame();
+  if (!game || game.visits.length === 0) return;
+  setCurrentGame(undo(game));
+  toast('Letzte Aufnahme zurückgenommen');
+  showGame();
+}
+
+async function correctVisit(game, index) {
+  const old = game.visits[index];
+  const score = await askNumber(`Aufnahme korrigieren (bisher ${old.score})`, old.score);
+  if (score === null || Number.isNaN(score)) return;
+  // Darts beim Checkout übernehmen, sonst neu abfragen.
+  let next = { score, darts: old.darts, dartsAtDouble: old.dartsAtDouble };
+  const state = computeState({ ...game, visits: game.visits.slice(0, index) });
+  const before = state.remaining ? state.remaining[state.toThrow] : null;
+  if (before !== null && before - score === 0 && !old.darts) {
+    const darts = await ask('Mit dem wievielten Dart ausgemacht?',
+      [1, 2, 3].map((d) => ({ label: `${d}. Dart`, value: d, key: String(d), primary: true })));
+    if (darts === null) return;
+    next = { ...next, darts };
+  }
+  try {
+    setCurrentGame(editVisit(game, index, next));
+    toast('Aufnahme korrigiert');
+  } catch (e) {
+    if (e instanceof InputError) return toast(e.message);
+    throw e;
+  }
+  showGame();
+}
+
+// Tastatur: Ziffern, Rücktaste, Enter, Strg+Z.
+window.addEventListener('keydown', (e) => {
+  if (!modal.hidden) return;
+  if (!document.getElementById('entry')) return;
+  if (e.target instanceof HTMLInputElement) return;
+  if (/^[0-9]$/.test(e.key)) { typeDigit(e.key); e.preventDefault(); }
+  else if (e.key === 'Backspace') { backspace(); e.preventDefault(); }
+  else if (e.key === 'Enter') { submit(); e.preventDefault(); }
+  else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { doUndo(); e.preventDefault(); }
+  else if (e.key === 'Escape') { entry = ''; renderEntry(); }
+});
+
+// ---------- Begegnung ----------
+
+function showNewMatch() {
+  const tpl = TEMPLATES.dkv;
+  const home = h('input', { type: 'text', value: '1.DC Neuwerk 1986 e.V.' });
+  const away = h('input', { type: 'text', placeholder: 'Gastverein' });
+  const start = () => {
+    session = {
+      kind: 'match',
+      match: createTeamMatch({ template: tpl, home: { club: home.value.trim() || 'Heim' }, away: { club: away.value.trim() || 'Gast' } }),
+      activeGame: null,
+    };
+    saveSession();
+    showMatch();
+  };
+  view.replaceChildren(h('div', { class: 'card' },
+    h('h2', {}, 'Neue Begegnung'),
+    h('div', { class: 'form' },
+      h('label', {}, 'Vorlage'), h('div', {}, `${tpl.name}: 4 Einzel, 2 Doppel, 4 Einzel · ${describeFormat(tpl.gameConfig)}`),
+      h('label', {}, 'Heim'), home,
+      h('label', {}, 'Gast'), away),
+    h('div', { class: 'form-actions' },
+      h('button', { class: 'btn primary big', onclick: start }, 'Begegnung anlegen'),
+      h('button', { class: 'btn big', onclick: showHome }, 'Zurück'))));
+  away.focus();
+}
+
+function showMatch() {
+  const m = session.match;
+  const r = teamMatchResult(m);
+  const resultText = r.finished ? (r.result === 'draw' ? 'Unentschieden' : `${r.result === 'home' ? m.home.club : m.away.club} gewinnt`) : 'läuft';
+  view.replaceChildren(h('div', { class: 'card' },
+    h('div', { class: 'match-head' },
+      h('span', {}, m.home.club),
+      h('span', { class: 'match-score' }, `${r.points[0]} : ${r.points[1]}`),
+      h('span', {}, m.away.club)),
+    h('p', {}, `Legs gesamt ${r.legs[0]} : ${r.legs[1]} · ${resultText}`),
+    h('table', { class: 'games-table' },
+      h('tr', {}, h('th', {}, 'Spiel'), h('th', {}, m.home.club), h('th', {}, m.away.club), h('th', {}, 'Legs'), h('th', {}, 'Status')),
+      m.games.map((slot, i) => {
+        const g = r.games[i];
+        const names = (p) => (p ? p.join(' / ') : '–');
+        return h('tr', { class: 'clickable', onclick: () => openTeamGame(i) },
+          h('td', {}, slot.label),
+          h('td', { class: g.winner === 0 ? 'win' : '' }, names(slot.homePlayers)),
+          h('td', { class: g.winner === 1 ? 'win' : '' }, names(slot.awayPlayers)),
+          h('td', {}, g.legs ? `${g.legs[0]} : ${g.legs[1]}` : ''),
+          h('td', {}, g.status));
+      })),
+    h('div', { class: 'form-actions' },
+      r.finished ? h('button', { class: 'btn primary big', onclick: () => { session = null; saveSession(); showHome(); } }, 'Begegnung abschließen') : null,
+      h('button', { class: 'btn big', onclick: showHome }, 'Start'))));
+  pushSpectator();
+}
+
+async function openTeamGame(i) {
+  const slot = session.match.games[i];
+  if (slot.game) { session.activeGame = i; saveSession(); return showGame(); }
+  const n = slot.type === 'double' ? 2 : 1;
+  const inputs = (side) => Array.from({ length: n }, (_, k) => h('input', { type: 'text', placeholder: `${side} Spieler ${k + 1}` }));
+  const home = inputs('Heim');
+  const away = inputs('Gast');
+  const start = async () => {
+    const hp = home.map((x, k) => x.value.trim() || `Heim ${k + 1}`);
+    const ap = away.map((x, k) => x.value.trim() || `Gast ${k + 1}`);
+    const bull = await askBull(hp.join(' / '), ap.join(' / '));
+    if (bull === null) return;
+    try {
+      session.match = startTeamGame(session.match, i, { homePlayers: hp, awayPlayers: ap, bullWinner: bull });
+    } catch (e) {
+      if (e instanceof InputError) return toast(e.message);
+      throw e;
+    }
+    session.activeGame = i;
+    saveSession();
+    showGame();
+  };
+  view.replaceChildren(h('div', { class: 'card' },
+    h('h2', {}, slot.label),
+    n === 2 ? h('p', {}, 'Wurfreihenfolge: Heim Spieler 1, Gast Spieler 1, Heim Spieler 2, Gast Spieler 2.') : null,
+    h('div', { class: 'form' },
+      h('label', {}, session.match.home.club), h('div', { class: 'row' }, home),
+      h('label', {}, session.match.away.club), h('div', { class: 'row' }, away)),
+    h('div', { class: 'form-actions' },
+      h('button', { class: 'btn primary big', onclick: start }, 'Weiter zum Ausbullen'),
+      h('button', { class: 'btn big', onclick: showMatch }, 'Zurück'))));
+  home[0].focus();
+}
+
+// ---------- Einstellungen ----------
+
+function showSettings() {
+  const s = structuredClone(settings);
+  const cfg = gameConfigFields(s.game);
+  const statChecks = (list) => h('div', { class: 'checks' }, STAT_KEYS.map((k) => {
+    const cb = h('input', { type: 'checkbox', checked: list.includes(k) });
+    cb.addEventListener('change', () => {
+      const i = list.indexOf(k);
+      if (cb.checked && i < 0) list.push(k);
+      if (!cb.checked && i >= 0) list.splice(i, 1);
+    });
+    return h('label', {}, cb, STAT_LABELS[k]);
+  }));
+  const toggle = (obj, key, label) => {
+    const cb = h('input', { type: 'checkbox', checked: obj[key] });
+    cb.addEventListener('change', () => (obj[key] = cb.checked));
+    return h('label', {}, cb, label);
+  };
+  const dqFrom = h('input', { type: 'number', min: 2, max: 170, value: String(s.doubleQueryFrom) });
+  const shortLeg = h('input', { type: 'number', min: 9, max: 60, value: String(s.shortLegDarts) });
+  const save = () => {
+    s.game = cfg.read();
+    s.doubleQueryFrom = Number(dqFrom.value) || 50;
+    s.shortLegDarts = Number(shortLeg.value) || 18;
+    const spectatorChanged = s.spectator.enabled !== settings.spectator.enabled;
+    settings = s;
+    saveSettings(settings);
+    if (spectatorChanged) window.dcn?.toggleSpectator(settings.spectator.enabled);
+    toast('Einstellungen gespeichert');
+    if (session) resumeSession(); else showHome();
+  };
+  view.replaceChildren(h('div', { class: 'card' },
+    h('h2', {}, 'Einstellungen'),
+    h('div', { class: 'form' },
+      h('label', {}, 'Standard-Format'), h('span', {}, 'gilt für neue Einzelspiele'),
+      ...cfg.fields,
+      h('label', {}, 'Statistik am Board'), statChecks(s.boardStats),
+      h('label', {}, 'Hilfen'), h('div', { class: 'checks' },
+        toggle(s, 'checkoutSuggestions', 'Checkout-Vorschläge'),
+        toggle(s, 'doubleQuery', 'Darts aufs Doppel abfragen (Doppelquote)')),
+      h('label', {}, 'Doppel-Abfrage ab Rest'), dqFrom,
+      h('label', {}, 'Short Leg bis Darts'), shortLeg,
+      h('label', {}, 'Zuschauerfenster'), h('div', { class: 'checks' },
+        toggle(s.spectator, 'enabled', 'anzeigen (2. Bildschirm oder Beamer)'),
+        toggle(s.spectator, 'showCheckout', 'Checkout-Weg'),
+        toggle(s.spectator, 'showLegHistory', 'Aufnahmen im Leg')),
+      h('label', {}, 'Statistik im Zuschauerfenster'), statChecks(s.spectator.stats)),
+    h('div', { class: 'form-actions' },
+      h('button', { class: 'btn primary big', onclick: save }, 'Speichern'),
+      h('button', { class: 'btn big', onclick: () => (session ? resumeSession() : showHome()) }, 'Abbrechen'))));
+}
+
+// ---------- Zuschauerfenster ----------
+
+function pushSpectator() {
+  if (!window.dcn || !settings.spectator.enabled) return;
+  const game = currentGame();
+  let payload = { kind: 'idle' };
+  if (game) {
+    const sp = settings.spectator;
+    const b = buildBoard(game, { statKeys: sp.stats, checkout: sp.showCheckout, shortLegDarts: settings.shortLegDarts });
+    payload = {
+      kind: 'game',
+      format: b.format,
+      legNumber: b.legNumber,
+      finished: b.finished,
+      winner: b.winner,
+      playerToThrow: b.playerToThrow,
+      showSets: game.config.setsBestOf > 1,
+      sides: b.sides.map(({ name, players, remaining, sets, legs, active, starter, checkout, stats }) =>
+        ({ name, players, remaining, sets, legs, active, starter, checkout, stats })),
+      legVisits: sp.showLegHistory ? b.legVisits : [],
+    };
+    if (session.kind === 'match') {
+      const r = teamMatchResult(session.match);
+      payload.match = { home: session.match.home.club, away: session.match.away.club, points: r.points, label: session.match.games[session.activeGame].label };
+    }
+  } else if (session?.kind === 'match') {
+    const r = teamMatchResult(session.match);
+    payload = { kind: 'match', home: session.match.home.club, away: session.match.away.club, points: r.points, legs: r.legs };
+  }
+  window.dcn.updateSpectator(payload);
+}
+
+window.dcn?.onSpectatorClosed(() => {
+  settings.spectator.enabled = false;
+  saveSettings(settings);
+});
+
+if (settings.spectator.enabled) window.dcn?.toggleSpectator(true);
+showHome();
