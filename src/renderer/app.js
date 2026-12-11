@@ -135,7 +135,7 @@ function showHome() {
   view.replaceChildren(h('div', { class: 'home' },
     resume,
     h('button', { class: 'btn big primary', onclick: showNewGame }, 'Neues Spiel'),
-    h('button', { class: 'btn big primary', onclick: showNewMatch }, 'Neue Begegnung'),
+    h('button', { class: 'btn big primary', onclick: showNewMatch }, 'Neues Ligaspiel'),
     h('button', { class: 'btn big', onclick: showRoster }, 'Spieler & Vereine'),
     h('button', { class: 'btn big', onclick: showSettings }, 'Einstellungen')));
   pushSpectator();
@@ -623,7 +623,7 @@ function showNewMatch() {
     showMatch();
   };
   view.replaceChildren(h('div', { class: 'card' },
-    h('h2', {}, 'Neue Begegnung'), clubList,
+    h('h2', {}, 'Neues Ligaspiel (Begegnung)'), clubList,
     h('div', { class: 'form' },
       h('label', {}, 'Vorlage'), h('div', {}, `${tpl.name}: 4 Einzel, 2 Doppel, 4 Einzel · ${describeFormat(tpl.gameConfig)}`),
       h('label', {}, 'Heimverein *'), home,
