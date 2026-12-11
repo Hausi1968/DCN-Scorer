@@ -1,10 +1,11 @@
 // Oberfläche des Scorers: Start, Spiel einrichten, Zählen, Begegnung, Einstellungen.
+import { gameHighlights, teamMatchHighlights, describeHighlight } from '../core/highlights.js';
 import { createGame, addVisit, undo, editVisit, previewVisit, computeState, swapStarter, InputError } from '../core/x01.js';
 import { isFinishable } from '../core/darts.js';
-import { STAT_KEYS, STAT_LABELS } from '../core/stats.js';
+import { STAT_KEYS, STAT_LABELS, computeStats } from '../core/stats.js';
 import { TEMPLATES, createTeamMatch, startTeamGame, updateTeamGame, teamMatchResult } from '../core/team-match.js';
 import { loadSettings, saveSettings } from './settings.js';
-import { buildBoard, describeFormat } from './board-model.js';
+import { buildBoard, describeFormat, formatStat } from './board-model.js';
 import * as storage from './storage.js';
 
 const view = document.getElementById('view');
@@ -285,10 +286,70 @@ function showGame() {
         h('button', { class: 'btn end', title: 'Spiel beenden', onclick: () => doEnd() }, 'ENDE')));
   }
 
-  const history = h('div', { class: 'history' }, historyTable(board, game));
+  const history = board.finished
+    ? h('div', { class: 'history final' }, finalSummary(board, game))
+    : h('div', { class: 'history' }, historyTable(board, game));
   view.replaceChildren(h('div', { class: 'game' }, head, panels[0], panels[1], side, h('div', { class: 'history-wrap' }, history)));
-  requestAnimationFrame(() => { history.scrollTop = history.scrollHeight; }); // neueste Aufnahme sichtbar halten
+  if (!board.finished) requestAnimationFrame(() => { history.scrollTop = history.scrollHeight; }); // neueste Aufnahme sichtbar halten
   pushSpectator(board);
+}
+
+const hlOpts = () => ({ highFinishFrom: settings.highFinishFrom, shortLegDarts: settings.shortLegDarts });
+
+/** Endstand eines Spiels: Ergebnis, Statistik beider Seiten und Bestleistungen. */
+function finalSummary(board, game) {
+  const st = computeStats(computeState(game), { shortLegDarts: settings.shortLegDarts }).sides;
+  const [a, b] = board.sides;
+  const score = game.config.setsBestOf > 1 ? `Sets ${a.sets} : ${b.sets}` : `Legs ${a.legsTotal} : ${b.legsTotal}`;
+  const rows = [
+    ['3-Dart-Average', (x) => formatStat('average', x.average)],
+    ['First-9-Average', (x) => formatStat('first9', x.first9)],
+    ['Darts gesamt', (x) => String(x.darts)],
+    ['180er', (x) => String(x.count180)],
+    ['140+', (x) => String(x.count140)],
+    ['100+', (x) => String(x.count100)],
+    ['Höchstes Finish', (x) => formatStat('highFinish', x.highFinish)],
+    ['Short Legs', (x) => String(x.shortLegs)],
+    ['Doppelquote', (x) => formatStat('checkoutRate', x.checkoutRate)],
+  ];
+  const hl = gameHighlights(game, hlOpts());
+  return [
+    h('div', { class: 'final-head' }, h('span', {}, 'Endstand'), h('b', {}, score), h('span', { class: 'win' }, `${board.sides[board.winner].name} gewinnt`)),
+    h('table', { class: 'final-table' },
+      h('tr', {}, h('th', {}, ''), h('th', {}, a.name), h('th', {}, b.name)),
+      rows.map(([label, f]) => h('tr', {}, h('td', {}, label), h('td', {}, f(st[0])), h('td', {}, f(st[1]))))),
+    highlightBlock('Bestleistungen', [hl.filter((x) => x.side === 0), hl.filter((x) => x.side === 1)], [a.name, b.name], false),
+  ];
+}
+
+/** Bestleistungen in zwei Spalten (je Seite/Mannschaft), gruppiert nach Art, je Spiel und Spieler zusammengefasst. */
+function highlightBlock(title, bySide, names, withGame) {
+  const groups = [
+    ['180', '180er', (xs) => `${xs.length}×`],
+    ['highFinish', 'High Finishes', (xs) => xs.map((x) => x.value).join(', ')],
+    ['shortLeg', 'Short Legs', (xs) => `${xs.map((x) => x.value).join(', ')} Darts`],
+  ];
+  const column = (list) => {
+    const parts = groups.map(([type, label, fmt]) => {
+      const of = list.filter((x) => x.type === type);
+      if (!of.length) return null;
+      const byKey = new Map();
+      for (const x of of) {
+        const k = `${x.game ?? ''}|${x.player}`;
+        if (!byKey.has(k)) byKey.set(k, []);
+        byKey.get(k).push(x);
+      }
+      return h('div', { class: 'hl-group' },
+        h('div', { class: 'hl-type' }, `${label} (${of.length})`),
+        h('ul', {}, [...byKey.values()].map((xs) => h('li', {},
+          withGame ? h('span', { class: 'hl-game' }, xs[0].game) : null,
+          h('span', {}, xs[0].player), h('b', {}, fmt(xs))))));
+    }).filter(Boolean);
+    return parts.length ? parts : h('p', { class: 'muted' }, 'keine');
+  };
+  return h('div', { class: 'highlights' },
+    h('h3', {}, title),
+    h('div', { class: 'hl-cols' }, bySide.map((list, i) => h('div', {}, h('h4', {}, names[i]), column(list)))));
 }
 
 function historyTable(board, game) {
@@ -495,6 +556,7 @@ function showMatch() {
       h('span', {}, m.home.club),
       h('span', { class: 'match-score' }, `${r.points[0]} : ${r.points[1]}`),
       h('span', {}, m.away.club)),
+    r.finished ? h('div', { class: 'result-banner' }, `Endstand · ${resultText}`) : null,
     h('p', {}, `Legs gesamt ${r.legs[0]} : ${r.legs[1]} · ${resultText}`),
     h('table', { class: 'games-table' },
       h('tr', {}, h('th', {}, 'Spiel'), h('th', {}, m.home.club), h('th', {}, m.away.club), h('th', {}, 'Legs'), h('th', {}, 'Status')),
@@ -508,6 +570,7 @@ function showMatch() {
           h('td', {}, g.legs ? `${g.legs[0]} : ${g.legs[1]}` : ''),
           h('td', {}, g.status));
       })),
+    highlightBlock(r.finished ? 'Bestleistungen der Begegnung' : 'Bestleistungen bisher', teamMatchHighlights(m, hlOpts()), [m.home.club, m.away.club], true),
     h('div', { class: 'form-actions' },
       r.finished ? h('button', { class: 'btn primary big', onclick: () => { closeSession(); showHome(); } }, 'Begegnung abschließen') : null,
       h('button', { class: 'btn big', onclick: showHome }, 'Start'))));
@@ -569,10 +632,12 @@ function showSettings() {
   };
   const dqFrom = h('input', { type: 'number', min: 2, max: 170, value: String(s.doubleQueryFrom) });
   const shortLeg = h('input', { type: 'number', min: 9, max: 60, value: String(s.shortLegDarts) });
+  const hiFin = h('input', { type: 'number', min: 2, max: 170, value: String(s.highFinishFrom) });
   const save = () => {
     s.game = cfg.read();
     s.doubleQueryFrom = Number(dqFrom.value) || 50;
     s.shortLegDarts = Number(shortLeg.value) || 18;
+    s.highFinishFrom = Number(hiFin.value) || 100;
     const spectatorChanged = s.spectator.enabled !== settings.spectator.enabled;
     settings = s;
     saveSettings(settings);
@@ -592,6 +657,7 @@ function showSettings() {
         toggle(s, 'doubleQuery', 'Darts aufs Doppel abfragen (Doppelquote)')),
       h('label', {}, 'Doppel-Abfrage ab Rest'), dqFrom,
       h('label', {}, 'Short Leg bis Darts'), shortLeg,
+      h('label', {}, 'High Finish ab'), hiFin,
       h('label', {}, 'Zuschauerfenster'), h('div', { class: 'checks' },
         toggle(s.spectator, 'enabled', 'anzeigen (2. Bildschirm oder Beamer)'),
         toggle(s.spectator, 'showCheckout', 'Checkout-Weg'),
