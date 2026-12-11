@@ -543,6 +543,12 @@ function withPicker(input, players, { groupByClub = false } = {}) {
   return wrap;
 }
 
+/** Spieler des Vereins; gibt es dafür keine, alle Spieler nach Verein gruppiert. */
+function pickList(roster, club) {
+  const own = playersOfClub(roster, club);
+  return own.length ? [own] : [roster.players, { groupByClub: true }];
+}
+
 async function readRosterFile(file) {
   const lower = file.name.toLowerCase();
   if (lower.endsWith('.csv') || lower.endsWith('.txt')) return [parseCsv(await file.text())];
@@ -696,8 +702,8 @@ async function openTeamGame(i) {
     h('h2', {}, slot.label), lists,
     n === 2 ? h('p', {}, 'Wurfreihenfolge: Heim Spieler 1, Gast Spieler 1, Heim Spieler 2, Gast Spieler 2.') : null,
     h('div', { class: 'form' },
-      h('label', {}, session.match.home.club), h('div', { class: 'row' }, home.map((i) => withPicker(i, playersOfClub(roster, session.match.home.club)))),
-      h('label', {}, session.match.away.club), h('div', { class: 'row' }, away.map((i) => withPicker(i, playersOfClub(roster, session.match.away.club))))),
+      h('label', {}, session.match.home.club), h('div', { class: 'row' }, home.map((i) => withPicker(i, ...pickList(roster, session.match.home.club)))),
+      h('label', {}, session.match.away.club), h('div', { class: 'row' }, away.map((i) => withPicker(i, ...pickList(roster, session.match.away.club))))),
     h('div', { class: 'form-actions' },
       h('button', { class: 'btn primary big', onclick: start }, 'Weiter zum Ausbullen'),
       h('button', { class: 'btn big', onclick: showMatch }, 'Zurück'))));

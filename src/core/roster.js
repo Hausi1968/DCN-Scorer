@@ -91,6 +91,9 @@ export function mergeRoster(old, incoming) {
 }
 
 /** Spieler eines Vereins (Groß-/Kleinschreibung egal). */
+// Vereinsnamen tolerant vergleichen: "1.DC Neuwerk 1986 e.V." = "1. DC Neuwerk 1986 eV".
+const clubKey = (v) => norm(v).replace(/[^a-z0-9äöüß]/g, '');
+
 export function playersOfClub(roster, club) {
-  return roster.players.filter((p) => norm(p.club) === norm(club));
+  return roster.players.filter((p) => clubKey(p.club) === clubKey(club));
 }

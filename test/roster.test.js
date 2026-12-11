@@ -33,3 +33,8 @@ test('Zusammenführen ohne Dubletten', () => {
   assert.deepEqual(playersOfClub(roster, 'DC NORD').map((p) => p.name), ['ben', 'Carla']);
   assert.equal(roster.clubs.length, 1);
 });
+
+test('Vereinsname wird tolerant verglichen', () => {
+  const r = parseRosterRows([['Verein', 'Spieler'], ['1. DC Neuwerk 1986 eV', 'Anna']]);
+  assert.equal(playersOfClub(r, '1.DC Neuwerk 1986 e.V.').length, 1);
+});
