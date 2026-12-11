@@ -1,0 +1,9 @@
+node_modules/
+dist/
+*.log
+.DS_Store
+# Schriftdateien werden nicht mitgeliefert (Lizenz)
+*.ttf
+*.otf
+*.woff
+*.woff2
