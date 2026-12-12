@@ -213,7 +213,7 @@ function resumeSession() {
 // ---------- Einzelspiel einrichten ----------
 
 function gameConfigFields(cfg) {
-  const startSel = h('select', { name: 'startScore' }, [301, 501, 701].map((v) => h('option', { value: String(v), selected: v === cfg.startScore }, v)));
+  const startSel = h('select', { name: 'startScore' }, [101, 301, 501, 701, 1001].map((v) => h('option', { value: String(v), selected: v === cfg.startScore }, v)));
   const legs = h('input', { type: 'number', name: 'legsBestOf', min: 1, max: 21, step: 2, value: String(cfg.legsBestOf) });
   const sets = h('input', { type: 'number', name: 'setsBestOf', min: 1, max: 13, step: 2, value: String(cfg.setsBestOf) });
   const dOut = h('input', { type: 'checkbox', name: 'doubleOut', checked: cfg.doubleOut });
