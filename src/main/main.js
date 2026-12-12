@@ -64,6 +64,7 @@ function openSpectator() {
 
 // Speicher: jede Änderung wird sofort und stromausfallsicher auf die Festplatte geschrieben.
 let store = null;
+ipcMain.on('app:version', (e) => { e.returnValue = app.getVersion(); });
 ipcMain.on('store:load', (e, key) => { e.returnValue = store.load(key); });
 ipcMain.on('store:save', (e, key, value) => {
   try { store.save(key, value); e.returnValue = true; } catch (err) { e.returnValue = String(err); }

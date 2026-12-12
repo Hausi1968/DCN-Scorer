@@ -31,10 +31,12 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      # Jeder Build bekommt eine eigene Versionsnummer (z. B. 0.2.15), sichtbar im Installer-Namen und auf der Startseite.
+      - run: npm version 0.2.${{ github.run_number }} --no-git-tag-version --allow-same-version
       - run: npx electron-builder ${{ matrix.target }} --publish never
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.name }}
+          name: ${{ matrix.name }}-0.2.${{ github.run_number }}
           path: ${{ matrix.files }}
           if-no-files-found: error
           retention-days: 30

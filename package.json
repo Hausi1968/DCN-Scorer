@@ -1,6 +1,6 @@
 {
   "name": "dcn-scorer",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Dart-Scorer des 1.DC Neuwerk 1986 e.V. für Vereins- und Ligaspiele",
   "type": "module",
   "main": "src/main/main.js",

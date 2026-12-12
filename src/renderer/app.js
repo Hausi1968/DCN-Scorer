@@ -197,7 +197,8 @@ function showHome() {
     h('button', { class: 'btn big primary', onclick: () => showFixtures() }, 'Spielplan'),
     h('button', { class: 'btn big', onclick: showRoster }, 'Spieler & Vereine'),
     h('button', { class: 'btn big', onclick: showSettings }, 'Einstellungen')),
-    ...(settings.remote.enabled && window.dcn?.remote ? [remoteHomeLine()] : []));
+    ...(settings.remote.enabled && window.dcn?.remote ? [remoteHomeLine()] : []),
+    ...(window.dcn?.version ? [h('div', { class: 'app-version' }, `DCN-Scorer Version ${window.dcn.version}`)] : []));
   pushSpectator();
 }
 
