@@ -1,6 +1,7 @@
 // Electron-Hauptprozess: Hauptfenster für die Eingabe, optional ein Zuschauerfenster.
 import { app, BrowserWindow, ipcMain, screen } from 'electron';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createStore } from './store.js';
 import { createRemoteServer, newPin, probe, nudgeLocalNetwork } from './remote.js';
@@ -64,7 +65,18 @@ function openSpectator() {
 
 // Speicher: jede Änderung wird sofort und stromausfallsicher auf die Festplatte geschrieben.
 let store = null;
-ipcMain.on('app:version', (e) => { e.returnValue = app.getVersion(); });
+/** Versionsnummer: im Installer fest eingebaut; beim Start aus dem Quellcode (npm start) aus der Zahl der Git-Commits,
+ *  damit Mac, Windows und Linux beim gleichen Stand dieselbe Nummer zeigen. */
+function appVersion() {
+  const base = app.getVersion();
+  if (app.isPackaged) return base;
+  try {
+    const n = execFileSync('git', ['rev-list', '--count', 'HEAD'], { cwd: app.getAppPath(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    return /^\d+$/.test(n) ? base.replace(/\d+$/, n) : base;
+  } catch { return base; }
+}
+const version = appVersion();
+ipcMain.on('app:version', (e) => { e.returnValue = version; });
 ipcMain.on('store:load', (e, key) => { e.returnValue = store.load(key); });
 ipcMain.on('store:save', (e, key, value) => {
   try { store.save(key, value); e.returnValue = true; } catch (err) { e.returnValue = String(err); }
