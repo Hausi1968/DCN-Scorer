@@ -50,7 +50,7 @@ if (isset($_GET['teil'])) { echo $inhalt; exit; }
   body { margin: 0; padding: 4px 6px; font-family: Arial, Helvetica, sans-serif; font-size: 15px; color: #212529; background: transparent; }
   a { color: inherit; text-decoration: none; display: block; }
   a:hover .stand { text-decoration: underline; }
-  .zeile { line-height: 1.5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .zeile { line-height: 1.5; overflow-wrap: anywhere; } /* lange Vereinsnamen umbrechen statt abschneiden */
   .stand { font-weight: bold; color: #83242B; font-size: 17px; }
   .sieg { color: #008511; font-weight: bold; }
   .live { font-size: 11px; font-weight: normal; color: #fff; background: #711410; padding: 1px 5px; border-radius: 3px; vertical-align: middle; }
@@ -59,4 +59,12 @@ if (isset($_GET['teil'])) { echo $inhalt; exit; }
 </style></head><body>
 <div id="inhalt"><?= $inhalt ?></div>
 <script src="aktualisieren.js" data-ziel="inhalt" data-sekunden="20"></script>
+<script>
+// Höhe des iframes in Joomla an den Inhalt anpassen (gleiche Domain), damit nichts abgeschnitten wird.
+(function () {
+  function fit() { try { var f = window.frameElement; if (f) f.style.height = (document.documentElement.scrollHeight + 2) + 'px'; } catch (e) {} }
+  fit(); window.addEventListener('resize', fit);
+  new MutationObserver(fit).observe(document.getElementById('inhalt'), { childList: true, subtree: true });
+})();
+</script>
 </body></html>
