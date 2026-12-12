@@ -52,6 +52,11 @@ test('Begegnung: nur beendete Spiele, Punkte und Legs daraus', () => {
   assert.equal(p.home.club, 'DC Neuwerk');
   assert.equal(p.home.team, 'C2');
   assert.equal(p.gamesTotal, 10);
+  assert.equal(p.klasse, 'C2');
+  // Eigener Verein als Gast: Klasse steht beim Gast
+  const away = buildUploadPayload({ ...session, match: { ...m, home: { club: 'Gast' }, away: { club: 'DC Neuwerk' } } }, { ownClub: 'DC Neuwerk' });
+  assert.equal(away.home.team, null);
+  assert.equal(away.away.team, 'C2');
   assert.equal(p.finished, false);
   const fp = payloadFingerprint(p);
   assert.equal(fp, payloadFingerprint(buildUploadPayload(session)));

@@ -37,7 +37,7 @@ Beide Anzeigen holen sich alle 20 Sekunden selbst neue Daten, ohne dass die Seit
 Modul „Eigener Inhalt“ an die rechte Position setzen und einfügen:
 
 ```html
-<iframe src="/dcn-scorer/mini.php" style="width:100%;height:90px;border:0" title="Aktuelles Ergebnis"></iframe>
+<iframe src="/dcn-scorer/mini.php" style="width:100%;height:115px;border:0" title="Aktuelles Ergebnis"></iframe>
 ```
 
 Sie zeigt die laufende Begegnung (sonst die letzte). Nur eine Mannschaft: `mini.php?mannschaft=C2`.

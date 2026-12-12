@@ -1,6 +1,6 @@
 <?php
 // Kleine Anzeige für die rechte Navigation in Joomla (als iframe):
-//   Heim-Mannschaft / Stand / Gast – Klick öffnet die Anzeige dieses Spiels.
+//   Spieltag + Klasse / Heim-Mannschaft / Stand / Gast – Klick öffnet die Anzeige dieses Spiels.
 //   mini.php                → laufende Begegnung, sonst die letzte
 //   mini.php?mannschaft=C2  → nur diese Mannschaft
 //   mini.php?ziel=…         → Adresse der Joomla-Seite mit der großen Anzeige (sonst anzeige.php)
@@ -28,8 +28,14 @@ $name = fn(string $side) => trim(($m[$side . '_club'] ?? '') . (($m[$side . '_te
 ob_start();
 if (!$m): ?>
   <div class="zeile muted">Noch kein Ergebnis</div>
-<?php else: $href = $ziel . (str_contains($ziel, '?') ? '&' : '?') . 'id=' . urlencode($m['id']); ?>
+<?php else:
+  // Kopfzeile: Spieltag und Klasse (aus dem Spielplan des Scorers)
+  $pl = json_decode((string)$m['payload'], true) ?: [];
+  $klasse = $pl['klasse'] ?? $pl['fixture']['team'] ?? ($m['home_team'] ?: $m['away_team']);
+  $tag = !empty($pl['fixture']['date']) ? date('d.m.Y', strtotime($pl['fixture']['date'])) : dcn_local($m['played_at'], 'd.m.Y');
+  $href = $ziel . (str_contains($ziel, '?') ? '&' : '?') . 'id=' . urlencode($m['id']); ?>
   <a href="<?= e($href) ?>" target="_top">
+    <div class="zeile kopf">Spieltag <?= e($tag) ?><?= $klasse ? ' · Klasse ' . e($klasse) : '' ?></div>
     <div class="zeile<?= $m['result'] === 'home' ? ' sieg' : '' ?>"><?= e($name('home')) ?></div>
     <div class="zeile stand"><?= (int)$m['points_home'] ?> : <?= (int)$m['points_away'] ?><?= $m['finished'] ? '' : ' <span class="live">live</span>' ?></div>
     <div class="zeile<?= $m['result'] === 'away' ? ' sieg' : '' ?>"><?= e($name('away')) ?></div>
@@ -48,6 +54,7 @@ if (isset($_GET['teil'])) { echo $inhalt; exit; }
   .stand { font-weight: bold; color: #83242B; font-size: 17px; }
   .sieg { color: #008511; font-weight: bold; }
   .live { font-size: 11px; font-weight: normal; color: #fff; background: #711410; padding: 1px 5px; border-radius: 3px; vertical-align: middle; }
+  .kopf { font-size: 12px; color: #6c757d; }
   .muted { color: #6c757d; }
 </style></head><body>
 <div id="inhalt"><?= $inhalt ?></div>
