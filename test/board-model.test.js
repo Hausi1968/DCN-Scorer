@@ -38,17 +38,21 @@ test('letzte Würfe: höchstens 4 je Seite, älteste zuerst', async () => {
   assert.deepEqual(b.sides[1].lastVisits.map((v) => v.score), [45, 85, 22, 60]);
 });
 
-test('nach dem Checkout bleiben die Darts des Legs stehen bis zur ersten Eingabe', () => {
-  let g = createGame({ sides: [{ players: ['A'] }, { players: ['B'] }], config: { startScore: 101, legsBestOf: 3 }, bullWinner: 0 });
+test('neues Leg beginnt leer, Leg-Zusammenfassung nennt Gewinner, Darts und Stand', async () => {
+  const { legSummary } = await import('../src/renderer/board-model.js');
+  let g = createGame({ sides: [{ name: 'Heim', players: ['A'] }, { name: 'Gast', players: ['B'] }], config: { startScore: 101, legsBestOf: 3 }, bullWinner: 0 });
   for (const s of [60, 0]) g = addVisit(g, { score: s });
   g = addVisit(g, { score: 41, darts: 2, dartsAtDouble: 1 });
-  let b = buildBoard(g);
-  assert.equal(b.showingPreviousLeg, true);
-  assert.deepEqual(b.sides.map((s) => s.darts), [5, 3]);
-  assert.equal(b.legVisits.length, 3);
-  assert.equal(b.legNumber, 2);
-  g = addVisit(g, { score: 26 });
-  b = buildBoard(g);
+  const b = buildBoard(g);
   assert.equal(b.showingPreviousLeg, false);
-  assert.deepEqual(b.sides.map((s) => s.darts), [0, 3]);
+  assert.deepEqual(b.sides.map((s) => s.darts), [0, 0]);
+  assert.equal(b.legVisits.length, 0);
+  assert.equal(b.legNumber, 2);
+  const sum = legSummary(g);
+  assert.equal(sum.winnerName, 'Heim');
+  assert.equal(sum.player, 'A');
+  assert.equal(sum.checkout, 41);
+  assert.deepEqual(sum.darts, [5, 3]);
+  assert.deepEqual(sum.legs, [1, 0]);
+  assert.equal(sum.matchFinished, false);
 });

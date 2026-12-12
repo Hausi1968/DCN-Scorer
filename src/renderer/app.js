@@ -5,7 +5,7 @@ import { isFinishable } from '../core/darts.js';
 import { STAT_KEYS, STAT_LABELS, computeStats } from '../core/stats.js';
 import { TEMPLATES, createTeamMatch, startTeamGame, updateTeamGame, teamMatchResult, matchBlocks, setLineup, setStarter, blockDuplicates, blockEntries } from '../core/team-match.js';
 import { loadSettings, saveSettings } from './settings.js';
-import { buildBoard, describeFormat, formatStat } from './board-model.js';
+import { buildBoard, legSummary, describeFormat, formatStat } from './board-model.js';
 import * as storage from './storage.js';
 import { saveFixture, deleteFixture, upcoming, formatDate } from '../core/fixtures.js';
 import { parseRosterRows, parseCsv, mergeRoster, emptyRoster, playersOfClub } from '../core/roster.js';
@@ -213,7 +213,7 @@ function resumeSession() {
 // ---------- Einzelspiel einrichten ----------
 
 function gameConfigFields(cfg) {
-  const startSel = h('select', { name: 'startScore' }, [301, 501, 701].map((v) => h('option', { value: String(v), selected: v === cfg.startScore }, v)));
+  const startSel = h('select', { name: 'startScore' }, [101, 301, 501, 701, 1001].map((v) => h('option', { value: String(v), selected: v === cfg.startScore }, v)));
   const legs = h('input', { type: 'number', name: 'legsBestOf', min: 1, max: 21, step: 2, value: String(cfg.legsBestOf) });
   const sets = h('input', { type: 'number', name: 'setsBestOf', min: 1, max: 13, step: 2, value: String(cfg.setsBestOf) });
   const dOut = h('input', { type: 'checkbox', name: 'doubleOut', checked: cfg.doubleOut });
@@ -303,8 +303,6 @@ function showGame() {
       h('button', { class: 'btn edit-names', title: 'Spielernamen eintragen oder ändern (freiwillig)', onclick: () => editSideNames(idx) }, '✎ Namen')),
     h('div', { class: 'remaining' }, s.remaining ?? (s.winner ? 'Sieg' : '')),
     h('div', { class: 'score-line' },
-      game.config.setsBestOf > 1 ? h('span', {}, `Sets ${s.sets}`) : null,
-      h('span', {}, `Legs ${s.legs}`),
       h('span', { class: 'darts' }, 'Geworfene Darts ', h('b', {}, String(s.darts)))),
     h('div', { class: 'checkout' }, s.checkout ? s.checkout.join('  ') : ''),
     settings.showLastVisits ? h('div', { class: 'last-visits', title: 'Letzte 4 Aufnahmen in diesem Leg' },
@@ -312,7 +310,9 @@ function showGame() {
       s.lastVisits.length
         ? s.lastVisits.map((v, k) => h('span', { class: `lv${v.bust ? ' bust' : ''}${k === s.lastVisits.length - 1 ? ' newest' : ''}` }, v.bust ? `${v.score} ✕` : String(v.score)))
         : h('span', { class: 'lv empty' }, '–')) : null,
-    s.stats.length ? h('dl', { class: 'statlist' }, s.stats.map((st) => [h('dt', {}, st.label), h('dd', {}, st.value)])) : null));
+    // Statistik als kleine Kacheln: Wert groß, Bezeichnung darunter.
+    s.stats.length ? h('div', { class: 'stat-tiles' }, s.stats.map((st) => h('div', { class: 'tile', title: st.label },
+      h('b', {}, st.value), h('span', {}, SHORT_LABELS[st.key] ?? st.label)))) : null));
 
   const starter = board.sides.findIndex((x) => x.starter);
   const swapBtn = board.finished ? null : h('button', {
@@ -320,9 +320,15 @@ function showGame() {
     title: 'Anwurf in diesem Leg tauschen',
     onclick: () => doSwapStarter(),
   }, starter === 0 ? '◀  Anwurf' : 'Anwurf  ▶');
+  // Spielstand mittig zwischen beiden Seiten, wie auf einer Anzeigetafel.
+  const [s0, s1] = board.sides;
+  const tally = h('div', { class: 'tally', title: game.config.setsBestOf > 1 ? 'Sets und Legs im laufenden Set' : 'Gewonnene Legs' },
+    game.config.setsBestOf > 1 ? h('span', { class: 'tally-sets' }, `Sets ${s0.sets} : ${s1.sets}`) : null,
+    h('span', { class: 'tally-label' }, 'Legs'),
+    h('b', {}, `${s0.legs} : ${s1.legs}`));
   const head = h('div', { class: 'format' },
     h('span', {}, board.format),
-    swapBtn,
+    h('div', { class: 'head-center' }, swapBtn, tally),
     h('span', {}, board.finished ? 'Spiel beendet' : `Leg ${board.legNumber}`),
     session.kind === 'match' ? h('button', { class: 'btn', onclick: () => { session.activeGame = null; saveSession(); showMatch(); } }, 'Zur Begegnung') : null);
 
@@ -408,6 +414,8 @@ function highlightBlock(title, bySide, names, withGame) {
     h('div', { class: 'hl-cols' }, bySide.map((list, i) => h('div', {}, h('h4', {}, names[i]), column(list)))));
 }
 
+const SHORT_LABELS = { average: 'Ø 3 Darts', first9: 'Ø First 9', count180: '180', count140: '140+', count100: '100+', highFinish: 'Hi-Finish', shortLegs: 'Short Legs', checkoutRate: 'Doppel %' };
+
 function historyTable(board, game) {
   // Aufnahmen des aktuellen Legs, Zeile = Runde, links Seite 1, rechts Seite 2.
   const rows = [];
@@ -419,19 +427,26 @@ function historyTable(board, game) {
     if (!row || row[v.side]) { row = [null, null]; rows.push(row); }
     row[v.side] = v;
   }
-  const cell = (v) => v
-    ? h('td', { class: 'clickable', title: 'Antippen zum Korrigieren', onclick: () => correctVisit(game, v.index) },
-      h('span', { class: v.bust ? 'bust' : '' }, v.score), ` → ${v.remaining}`,
-      h('span', { class: 'hist-darts' }, ` (${v.dartsSoFar} Darts)`), h('span', { class: 'hist-edit' }, ' ✎'))
-    : h('td', {}, '');
-  return h('table', {},
-    h('tr', {}, h('td', { colspan: 2, class: 'hist-hint' }, board.showingPreviousLeg
+  // Je Seite zwei Spalten (Wurf, Rest), in der Mitte die Darts der Runde.
+  const cells = (v) => {
+    if (!v) return [h('td', {}, ''), h('td', {}, '')];
+    const attrs = { class: 'clickable', title: 'Antippen zum Korrigieren', onclick: () => correctVisit(game, v.index) };
+    return [
+      h('td', { ...attrs, class: 'clickable h-score' }, h('span', { class: v.bust ? 'bust' : '' }, v.score)),
+      h('td', { ...attrs, class: 'clickable h-rest' }, String(v.remaining), h('span', { class: 'hist-edit' }, ' ✎')),
+    ];
+  };
+  const start = String(game.config.startScore);
+  return h('table', { class: 'hist5' },
+    h('tr', {}, h('td', { colspan: 5, class: 'hist-hint' }, board.showingPreviousLeg
       ? `Ergebnis Leg ${board.shownLegNumber} · bleibt stehen bis zur ersten Eingabe im nächsten Leg`
       : 'Spielverlauf dieses Legs · Aufnahme antippen zum Korrigieren ✎')),
-    h('tr', {}, h('td', {}, h('b', {}, board.sides[0].name)), h('td', {}, h('b', {}, board.sides[1].name))),
+    h('tr', { class: 'hist-names' }, h('td', { colspan: 2 }, h('b', {}, board.sides[0].name)), h('td', { class: 'h-darts' }, 'Darts'), h('td', { colspan: 2 }, h('b', {}, board.sides[1].name))),
     // Von oben nach unten: Startwert oben, neueste Aufnahme unten.
-    h('tr', { class: 'hist-start' }, h('td', {}, String(game.config.startScore)), h('td', {}, String(game.config.startScore))),
-    rows.map((r) => h('tr', {}, cell(r[0]), cell(r[1]))));
+    h('tr', { class: 'hist-start' }, h('td', {}, ''), h('td', { class: 'h-rest' }, start), h('td', { class: 'h-darts' }, '0'), h('td', {}, ''), h('td', { class: 'h-rest' }, start)),
+    rows.map((r) => h('tr', {}, ...cells(r[0]),
+      h('td', { class: 'h-darts' }, String(Math.max(r[0]?.dartsSoFar ?? 0, r[1]?.dartsSoFar ?? 0))),
+      ...cells(r[1]))));
 }
 
 function renderEntry() {
@@ -487,6 +502,33 @@ async function submit() {
   }
   if (p.bust) toast('Überworfen – zählt 0');
   showGame();
+  if (p.checkout) showLegPopup(legSummary(currentGame()));
+}
+
+let legPopupTimer = null;
+/** Nach jedem gewonnenen Leg 5 Sekunden das Ergebnis zeigen (antippen schließt sofort). */
+function showLegPopup(sum) {
+  if (!sum) return;
+  document.querySelector('.leg-popup')?.remove();
+  clearTimeout(legPopupTimer);
+  const [a, b] = sum.names;
+  const close = () => { clearTimeout(legPopupTimer); el.remove(); window.removeEventListener('keydown', close, true); };
+  const el = h('div', { class: 'leg-popup', onclick: () => close() },
+    h('div', { class: 'leg-card' },
+      h('div', { class: 'leg-title' }, sum.matchFinished ? 'Spiel gewonnen' : `Leg ${sum.legNumber} gewonnen`),
+      h('div', { class: 'leg-winner' }, sum.winnerName),
+      sum.player && sum.player !== sum.winnerName ? h('div', { class: 'leg-player' }, sum.player) : null,
+      h('div', { class: 'leg-finish' }, `Checkout ${sum.checkout}`),
+      h('table', { class: 'leg-table' },
+        h('tr', {}, h('th', {}, ''), h('th', {}, a), h('th', {}, b)),
+        sum.sets ? h('tr', {}, h('td', {}, 'Sets'), h('td', {}, String(sum.sets[0])), h('td', {}, String(sum.sets[1]))) : null,
+        h('tr', { class: 'leg-score' }, h('td', {}, 'Legs'), h('td', {}, String(sum.legs[0])), h('td', {}, String(sum.legs[1]))),
+        h('tr', {}, h('td', {}, 'Darts im Leg'), h('td', {}, String(sum.darts[0])), h('td', {}, String(sum.darts[1])))),
+      h('div', { class: 'leg-bar' }, h('span', {}))));
+  document.body.append(el);
+  // Ein Tastendruck schließt das Popup und zählt trotzdem als Eingabe fürs neue Leg.
+  setTimeout(() => window.addEventListener('keydown', close, true), 0);
+  legPopupTimer = setTimeout(close, 5000);
 }
 
 async function doSwapStarter() {

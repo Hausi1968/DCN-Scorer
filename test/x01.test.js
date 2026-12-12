@@ -157,3 +157,8 @@ test('Spielernamen nachträglich ändern', async () => {
   assert.equal(g.sides[1].players[0], 'Gast 1');
   assert.equal(computeState(g).currentLeg.visits[0].playerName, 'Anna');
 });
+
+test('1001 als Startwert', () => {
+  const s = computeState(play(single({ startScore: 1001 }), [180, 100]));
+  assert.deepEqual(s.remaining, [821, 901]);
+});
