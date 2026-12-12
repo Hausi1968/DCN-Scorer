@@ -303,8 +303,6 @@ function showGame() {
       h('button', { class: 'btn edit-names', title: 'Spielernamen eintragen oder ändern (freiwillig)', onclick: () => editSideNames(idx) }, '✎ Namen')),
     h('div', { class: 'remaining' }, s.remaining ?? (s.winner ? 'Sieg' : '')),
     h('div', { class: 'score-line' },
-      game.config.setsBestOf > 1 ? h('span', {}, `Sets ${s.sets}`) : null,
-      h('span', {}, `Legs ${s.legs}`),
       h('span', { class: 'darts' }, 'Geworfene Darts ', h('b', {}, String(s.darts)))),
     h('div', { class: 'checkout' }, s.checkout ? s.checkout.join('  ') : ''),
     settings.showLastVisits ? h('div', { class: 'last-visits', title: 'Letzte 4 Aufnahmen in diesem Leg' },
@@ -312,7 +310,9 @@ function showGame() {
       s.lastVisits.length
         ? s.lastVisits.map((v, k) => h('span', { class: `lv${v.bust ? ' bust' : ''}${k === s.lastVisits.length - 1 ? ' newest' : ''}` }, v.bust ? `${v.score} ✕` : String(v.score)))
         : h('span', { class: 'lv empty' }, '–')) : null,
-    s.stats.length ? h('dl', { class: 'statlist' }, s.stats.map((st) => [h('dt', {}, st.label), h('dd', {}, st.value)])) : null));
+    // Statistik als kleine Kacheln: Wert groß, Bezeichnung darunter.
+    s.stats.length ? h('div', { class: 'stat-tiles' }, s.stats.map((st) => h('div', { class: 'tile', title: st.label },
+      h('b', {}, st.value), h('span', {}, SHORT_LABELS[st.key] ?? st.label)))) : null));
 
   const starter = board.sides.findIndex((x) => x.starter);
   const swapBtn = board.finished ? null : h('button', {
@@ -320,9 +320,15 @@ function showGame() {
     title: 'Anwurf in diesem Leg tauschen',
     onclick: () => doSwapStarter(),
   }, starter === 0 ? '◀  Anwurf' : 'Anwurf  ▶');
+  // Spielstand mittig zwischen beiden Seiten, wie auf einer Anzeigetafel.
+  const [s0, s1] = board.sides;
+  const tally = h('div', { class: 'tally', title: game.config.setsBestOf > 1 ? 'Sets und Legs im laufenden Set' : 'Gewonnene Legs' },
+    game.config.setsBestOf > 1 ? h('span', { class: 'tally-sets' }, `Sets ${s0.sets} : ${s1.sets}`) : null,
+    h('span', { class: 'tally-label' }, 'Legs'),
+    h('b', {}, `${s0.legs} : ${s1.legs}`));
   const head = h('div', { class: 'format' },
     h('span', {}, board.format),
-    swapBtn,
+    h('div', { class: 'head-center' }, swapBtn, tally),
     h('span', {}, board.finished ? 'Spiel beendet' : `Leg ${board.legNumber}`),
     session.kind === 'match' ? h('button', { class: 'btn', onclick: () => { session.activeGame = null; saveSession(); showMatch(); } }, 'Zur Begegnung') : null);
 
@@ -408,6 +414,8 @@ function highlightBlock(title, bySide, names, withGame) {
     h('div', { class: 'hl-cols' }, bySide.map((list, i) => h('div', {}, h('h4', {}, names[i]), column(list)))));
 }
 
+const SHORT_LABELS = { average: 'Ø 3 Darts', first9: 'Ø First 9', count180: '180', count140: '140+', count100: '100+', highFinish: 'Hi-Finish', shortLegs: 'Short Legs', checkoutRate: 'Doppel %' };
+
 function historyTable(board, game) {
   // Aufnahmen des aktuellen Legs, Zeile = Runde, links Seite 1, rechts Seite 2.
   const rows = [];
@@ -419,19 +427,26 @@ function historyTable(board, game) {
     if (!row || row[v.side]) { row = [null, null]; rows.push(row); }
     row[v.side] = v;
   }
-  const cell = (v) => v
-    ? h('td', { class: 'clickable', title: 'Antippen zum Korrigieren', onclick: () => correctVisit(game, v.index) },
-      h('span', { class: v.bust ? 'bust' : '' }, v.score), ` → ${v.remaining}`,
-      h('span', { class: 'hist-darts' }, ` (${v.dartsSoFar} Darts)`), h('span', { class: 'hist-edit' }, ' ✎'))
-    : h('td', {}, '');
-  return h('table', {},
-    h('tr', {}, h('td', { colspan: 2, class: 'hist-hint' }, board.showingPreviousLeg
+  // Je Seite zwei Spalten (Wurf, Rest), in der Mitte die Darts der Runde.
+  const cells = (v) => {
+    if (!v) return [h('td', {}, ''), h('td', {}, '')];
+    const attrs = { class: 'clickable', title: 'Antippen zum Korrigieren', onclick: () => correctVisit(game, v.index) };
+    return [
+      h('td', { ...attrs, class: 'clickable h-score' }, h('span', { class: v.bust ? 'bust' : '' }, v.score)),
+      h('td', { ...attrs, class: 'clickable h-rest' }, String(v.remaining), h('span', { class: 'hist-edit' }, ' ✎')),
+    ];
+  };
+  const start = String(game.config.startScore);
+  return h('table', { class: 'hist5' },
+    h('tr', {}, h('td', { colspan: 5, class: 'hist-hint' }, board.showingPreviousLeg
       ? `Ergebnis Leg ${board.shownLegNumber} · bleibt stehen bis zur ersten Eingabe im nächsten Leg`
       : 'Spielverlauf dieses Legs · Aufnahme antippen zum Korrigieren ✎')),
-    h('tr', {}, h('td', {}, h('b', {}, board.sides[0].name)), h('td', {}, h('b', {}, board.sides[1].name))),
+    h('tr', { class: 'hist-names' }, h('td', { colspan: 2 }, h('b', {}, board.sides[0].name)), h('td', { class: 'h-darts' }, 'Darts'), h('td', { colspan: 2 }, h('b', {}, board.sides[1].name))),
     // Von oben nach unten: Startwert oben, neueste Aufnahme unten.
-    h('tr', { class: 'hist-start' }, h('td', {}, String(game.config.startScore)), h('td', {}, String(game.config.startScore))),
-    rows.map((r) => h('tr', {}, cell(r[0]), cell(r[1]))));
+    h('tr', { class: 'hist-start' }, h('td', {}, ''), h('td', { class: 'h-rest' }, start), h('td', { class: 'h-darts' }, '0'), h('td', {}, ''), h('td', { class: 'h-rest' }, start)),
+    rows.map((r) => h('tr', {}, ...cells(r[0]),
+      h('td', { class: 'h-darts' }, String(Math.max(r[0]?.dartsSoFar ?? 0, r[1]?.dartsSoFar ?? 0))),
+      ...cells(r[1]))));
 }
 
 function renderEntry() {
