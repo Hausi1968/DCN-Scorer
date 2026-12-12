@@ -16,10 +16,10 @@ export function buildBoard(game, { statKeys = [], checkout = true, lastVisits = 
   const stats = computeStats(state, { shortLegDarts });
   const cfg = game.config;
   const current = state.currentLeg;
-  // Bis im neuen Leg die erste Aufnahme eingegeben ist (und nach Spielende),
-  // zeigen Darts, letzte Würfe und Verlauf noch das gerade beendete Leg.
+  // Ein neues Leg beginnt mit leerem Verlauf (das Ergebnis zeigt vorher das Leg-Popup).
+  // Nur nach Spielende bleibt das letzte Leg sichtbar.
   const prev = state.legs.at(-1) ?? null;
-  const showingPreviousLeg = Boolean(prev && (!current || current.visits.length === 0));
+  const showingPreviousLeg = Boolean(prev && !current);
   const leg = showingPreviousLeg ? prev : current;
   // Geworfene Darts im (angezeigten) Leg je Seite.
   const dartsInLeg = [0, 0];
@@ -65,4 +65,30 @@ export function describeFormat(cfg) {
   parts.push(`Best of ${cfg.legsBestOf} Legs`);
   if (cfg.setsBestOf > 1) parts.push(`Best of ${cfg.setsBestOf} Sets`);
   return parts.join(' · ');
+}
+
+/**
+ * Zusammenfassung des zuletzt beendeten Legs für das Leg-Popup:
+ * Gewinner, Checkout, Darts beider Seiten, Stand nach Legs (und Sets).
+ */
+export function legSummary(game) {
+  const state = computeState(game);
+  const leg = state.legs.at(-1);
+  if (!leg) return null;
+  const darts = [0, 0];
+  for (const v of leg.visits) darts[v.side] += v.darts;
+  const last = leg.visits.at(-1);
+  const sets = game.config.setsBestOf > 1;
+  return {
+    legNumber: leg.number,
+    winner: leg.winner,
+    winnerName: game.sides[leg.winner].name,
+    player: last.playerName,
+    checkout: last.score,
+    darts,
+    names: game.sides.map((s) => s.name),
+    legs: sets ? state.legsInSet : state.legsTotal,
+    sets: sets ? state.sets : null,
+    matchFinished: state.finished,
+  };
 }

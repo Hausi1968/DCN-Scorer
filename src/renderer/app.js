@@ -5,7 +5,7 @@ import { isFinishable } from '../core/darts.js';
 import { STAT_KEYS, STAT_LABELS, computeStats } from '../core/stats.js';
 import { TEMPLATES, createTeamMatch, startTeamGame, updateTeamGame, teamMatchResult, matchBlocks, setLineup, setStarter, blockDuplicates, blockEntries } from '../core/team-match.js';
 import { loadSettings, saveSettings } from './settings.js';
-import { buildBoard, describeFormat, formatStat } from './board-model.js';
+import { buildBoard, legSummary, describeFormat, formatStat } from './board-model.js';
 import * as storage from './storage.js';
 import { saveFixture, deleteFixture, upcoming, formatDate } from '../core/fixtures.js';
 import { parseRosterRows, parseCsv, mergeRoster, emptyRoster, playersOfClub } from '../core/roster.js';
@@ -502,6 +502,33 @@ async function submit() {
   }
   if (p.bust) toast('Überworfen – zählt 0');
   showGame();
+  if (p.checkout) showLegPopup(legSummary(currentGame()));
+}
+
+let legPopupTimer = null;
+/** Nach jedem gewonnenen Leg 5 Sekunden das Ergebnis zeigen (antippen schließt sofort). */
+function showLegPopup(sum) {
+  if (!sum) return;
+  document.querySelector('.leg-popup')?.remove();
+  clearTimeout(legPopupTimer);
+  const [a, b] = sum.names;
+  const close = () => { clearTimeout(legPopupTimer); el.remove(); window.removeEventListener('keydown', close, true); };
+  const el = h('div', { class: 'leg-popup', onclick: () => close() },
+    h('div', { class: 'leg-card' },
+      h('div', { class: 'leg-title' }, sum.matchFinished ? 'Spiel gewonnen' : `Leg ${sum.legNumber} gewonnen`),
+      h('div', { class: 'leg-winner' }, sum.winnerName),
+      sum.player && sum.player !== sum.winnerName ? h('div', { class: 'leg-player' }, sum.player) : null,
+      h('div', { class: 'leg-finish' }, `Checkout ${sum.checkout}`),
+      h('table', { class: 'leg-table' },
+        h('tr', {}, h('th', {}, ''), h('th', {}, a), h('th', {}, b)),
+        sum.sets ? h('tr', {}, h('td', {}, 'Sets'), h('td', {}, String(sum.sets[0])), h('td', {}, String(sum.sets[1]))) : null,
+        h('tr', { class: 'leg-score' }, h('td', {}, 'Legs'), h('td', {}, String(sum.legs[0])), h('td', {}, String(sum.legs[1]))),
+        h('tr', {}, h('td', {}, 'Darts im Leg'), h('td', {}, String(sum.darts[0])), h('td', {}, String(sum.darts[1])))),
+      h('div', { class: 'leg-bar' }, h('span', {}))));
+  document.body.append(el);
+  // Ein Tastendruck schließt das Popup und zählt trotzdem als Eingabe fürs neue Leg.
+  setTimeout(() => window.addEventListener('keydown', close, true), 0);
+  legPopupTimer = setTimeout(close, 5000);
 }
 
 async function doSwapStarter() {

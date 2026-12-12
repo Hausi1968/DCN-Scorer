@@ -236,3 +236,19 @@ input.dup { border: 2px solid var(--red) !important; background: #FBECEC; }
 .history table.hist5 td.h-rest { text-align: left; width: 20%; }
 .history table.hist5 td.h-darts { width: 10%; background: #E7E7E7; color: var(--muted); font-size: 0.9em; }
 .history table.hist5 tr.hist-names td { border-bottom: 2px solid var(--red); }
+
+/* Leg-Popup nach jedem Checkout (5 Sekunden) */
+.leg-popup { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.45); display: flex; align-items: center; justify-content: center; z-index: 20; cursor: pointer; }
+.leg-card { background: var(--surface); border-radius: var(--radius); border-top: 8px solid var(--red); padding: 24px 40px 16px; min-width: 460px; text-align: center; box-shadow: 0 10px 40px rgba(0,0,0,.3); }
+.leg-title { font-size: 20px; color: var(--muted); }
+.leg-winner { font-size: 40px; font-weight: 700; color: var(--red); margin: 4px 0; }
+.leg-player { font-size: 22px; }
+.leg-finish { font-size: 26px; color: var(--green); font-weight: 700; margin: 6px 0 14px; }
+.leg-table { width: 100%; border-collapse: collapse; font-size: 20px; }
+.leg-table th { border-bottom: 2px solid var(--red); padding: 4px 10px; }
+.leg-table td { padding: 4px 10px; border-bottom: 1px solid var(--line); }
+.leg-table td:first-child { text-align: left; color: var(--muted); }
+.leg-table tr.leg-score td:not(:first-child) { font-size: 34px; font-weight: 700; color: var(--red); }
+.leg-bar { height: 4px; background: #E7E7E7; margin-top: 14px; border-radius: 2px; overflow: hidden; }
+.leg-bar span { display: block; height: 100%; background: var(--red); animation: legbar 5s linear forwards; }
+@keyframes legbar { from { width: 100%; } to { width: 0; } }
