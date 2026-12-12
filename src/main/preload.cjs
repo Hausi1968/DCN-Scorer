@@ -13,6 +13,7 @@ contextBridge.exposeInMainWorld('dcn', {
     update: (state) => ipcRenderer.send('remote:state', state),
     onCommand: (cb) => ipcRenderer.on('remote:cmd', (_e, cmd) => cb(cmd)),
   },
+  version: ipcRenderer.sendSync('app:version'),
   readXlsx: (bytes) => ipcRenderer.invoke('roster:readXlsx', bytes),
   // Synchron, damit der Stand auf der Platte ist, bevor die nächste Eingabe angenommen wird.
   storage: {

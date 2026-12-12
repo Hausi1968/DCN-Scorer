@@ -252,3 +252,6 @@ input.dup { border: 2px solid var(--red) !important; background: #FBECEC; }
 .leg-bar { height: 4px; background: #E7E7E7; margin-top: 14px; border-radius: 2px; overflow: hidden; }
 .leg-bar span { display: block; height: 100%; background: var(--red); animation: legbar 5s linear forwards; }
 @keyframes legbar { from { width: 100%; } to { width: 0; } }
+
+/* Versionsnummer auf der Startseite */
+.app-version { text-align: center; color: #777; font-size: 13px; margin-top: 24px; }
