@@ -12,6 +12,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   shortLegDarts: 18,
   highFinishFrom: 100,
   remote: { enabled: false, port: 4801 },
+  homepage: { enabled: false, url: '', key: '' },
   spectator: {
     enabled: false,
     showCheckout: true,
@@ -28,6 +29,7 @@ export function loadSettings() {
     Object.assign(s.game, raw.game ?? {});
     Object.assign(s.spectator, raw.spectator ?? {});
     Object.assign(s.remote, raw.remote ?? {});
+    Object.assign(s.homepage, raw.homepage ?? {});
     for (const k of ['checkoutSuggestions', 'showLastVisits', 'doubleQuery', 'doubleQueryFrom', 'shortLegDarts', 'highFinishFrom']) {
       if (raw[k] !== undefined) s[k] = raw[k];
     }
