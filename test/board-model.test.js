@@ -56,3 +56,18 @@ test('neues Leg beginnt leer, Leg-Zusammenfassung nennt Gewinner, Darts und Stan
   assert.deepEqual(sum.legs, [1, 0]);
   assert.equal(sum.matchFinished, false);
 });
+
+test('Average: Leg und Spiel getrennt, neues Leg beginnt ohne Leg-Average', () => {
+  let g = createGame({ sides: [{ players: ['Anna'] }, { players: ['Ben'] }], config: { startScore: 101, legsBestOf: 3 } });
+  g = addVisit(g, 60); g = addVisit(g, 20);
+  g = addVisit(g, { score: 41, darts: 3 }); // Anna checkt 101 mit 6 Darts: Leg-Avg 50,50
+  let b = buildBoard(g, { statKeys: ['average'] });
+  assert.equal(b.sides[0].stats[0].value, '50,50');
+  assert.equal(b.sides[0].stats[0].legValue, '–'); // neues Leg, noch nichts geworfen
+  g = addVisit(g, 60); // Ben wirft im 2. Leg zuerst (Anwurf wechselt)
+  g = addVisit(g, 30);  // Anna 30 im 2. Leg
+  b = buildBoard(g, { statKeys: ['average'] });
+  assert.equal(b.sides[0].stats[0].legValue, '30,00');
+  assert.equal(b.sides[0].stats[0].value, '43,67'); // 131 Punkte / 9 Darts
+  assert.equal(b.sides[1].stats[0].legValue, '60,00');
+});
