@@ -1,10 +1,11 @@
 // Electron-Hauptprozess: Hauptfenster für die Eingabe, optional ein Zuschauerfenster.
-import { app, BrowserWindow, ipcMain, screen } from 'electron';
+import { app, BrowserWindow, ipcMain, screen, net } from 'electron';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createStore } from './store.js';
 import { createRemoteServer, newPin, probe, nudgeLocalNetwork } from './remote.js';
+import { createUploader } from './uploader.js';
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
 const icon = path.join(dir, '..', '..', 'assets', 'icon.png');
@@ -129,6 +130,13 @@ ipcMain.handle('remote:newPin', async (_e, port) => {
 });
 ipcMain.on('remote:state', (_e, state) => remote?.broadcast(state));
 
+// Übermittlung an die Homepage (mit Warteschlange, falls kein Internet da ist).
+let uploader = null;
+ipcMain.handle('upload:enqueue', (_e, payload) => uploader.enqueue(payload));
+ipcMain.handle('upload:status', () => uploader.status());
+ipcMain.handle('upload:flush', () => uploader.flush());
+ipcMain.handle('upload:test', (_e, cfg) => uploader.test(cfg));
+
 // Excel-Datei (xlsx) einlesen: liefert die Zeilen aller Tabellenblätter.
 ipcMain.handle('roster:readXlsx', async (_e, bytes) => {
   // Erst hier laden: fehlt der Baustein (npm install vergessen), startet das Programm trotzdem.
@@ -154,6 +162,13 @@ ipcMain.on('spectator:update', (_e, state) => {
 
 app.whenReady().then(() => {
   store = createStore(path.join(app.getPath('userData'), 'daten'));
+  uploader = createUploader({
+    store,
+    getConfig: () => store.load('settings')?.homepage,
+    fetchFn: (url, init) => net.fetch(url, init),
+    onStatus: (st) => mainWindow?.webContents.send('upload:status', st),
+  });
+  setTimeout(() => uploader.flush(), 5000); // Liegengebliebenes nach dem Start nachschicken
   createMainWindow();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createMainWindow();
@@ -161,5 +176,6 @@ app.whenReady().then(() => {
 });
 
 app.on('window-all-closed', () => {
+  uploader?.stop();
   if (process.platform !== 'darwin') app.quit();
 });

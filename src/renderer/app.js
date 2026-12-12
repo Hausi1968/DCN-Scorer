@@ -7,6 +7,7 @@ import { TEMPLATES, createTeamMatch, startTeamGame, updateTeamGame, teamMatchRes
 import { loadSettings, saveSettings } from './settings.js';
 import { buildBoard, legSummary, describeFormat, formatStat } from './board-model.js';
 import * as storage from './storage.js';
+import { buildUploadPayload, payloadFingerprint } from '../core/upload.js';
 import { saveFixture, deleteFixture, upcoming, formatDate } from '../core/fixtures.js';
 import { parseRosterRows, parseCsv, mergeRoster, emptyRoster, playersOfClub } from '../core/roster.js';
 
@@ -66,12 +67,50 @@ function saveSession({ closing = false } = {}) {
     if (session) {
       session.updatedAt = new Date().toISOString();
       storage.archive(session.id, { ...session, closed: closing });
+      queueUpload(session);
     }
     storage.save('session', closing ? null : session);
   } catch (e) {
     toast(`Achtung: ${e.message}`);
   }
 }
+
+// ---------- Übermittlung an die Homepage ----------
+
+const uploadedFp = new Map(); // Spiel-ID -> zuletzt vorgemerkter Stand
+/** Nach jedem beendeten Spiel den Stand an die Homepage schicken (über die Warteschlange). */
+function queueUpload(s) {
+  if (!settings.homepage.enabled || !window.dcn?.upload) return;
+  try {
+    const payload = buildUploadPayload(s, { shortLegDarts: settings.shortLegDarts, highFinishFrom: settings.highFinishFrom, scorer: `DCN-Scorer ${window.dcn.version ?? ''}`.trim() });
+    const fp = payloadFingerprint(payload);
+    if (!fp || uploadedFp.get(s.id) === fp) return;
+    uploadedFp.set(s.id, fp);
+    window.dcn.upload.enqueue(payload);
+  } catch (e) {
+    toast(`Homepage: ${e.message}`);
+  }
+}
+
+function uploadStatusText(st) {
+  if (!st) return 'Nur im installierten Programm verfügbar.';
+  if (!st.enabled) return 'Aus.';
+  if (!st.configured) return 'Adresse und Schlüssel fehlen.';
+  const when = (iso) => new Date(iso).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' });
+  const parts = [st.pending ? `${st.pending} Ergebnis(se) warten auf Übertragung.` : 'Alles übertragen.'];
+  if (st.lastOk) parts.push(`Zuletzt erfolgreich: ${when(st.lastOk)}.`);
+  if (st.lastError && st.pending) parts.push(`Letzter Fehler (${when(st.lastError.at)}): ${st.lastError.text}`);
+  return parts.join(' ');
+}
+
+let lastUploadError = null;
+window.dcn?.upload?.onStatus((st) => {
+  const err = st.lastError?.text ?? null;
+  if (st.pending && err && err !== lastUploadError) toast(`Homepage: ${err} – wird später erneut versucht.`);
+  lastUploadError = st.pending ? err : null;
+  const el = document.getElementById('upload-status');
+  if (el) el.textContent = uploadStatusText(st);
+});
 
 function closeSession() {
   saveSession({ closing: true });
@@ -974,6 +1013,18 @@ function showSettings() {
   const shortLeg = h('input', { type: 'number', min: 9, max: 60, value: String(s.shortLegDarts) });
   const hiFin = h('input', { type: 'number', min: 2, max: 170, value: String(s.highFinishFrom) });
   const rPort = h('input', { type: 'number', min: 1024, max: 65535, value: String(s.remote.port) });
+  const hpUrl = h('input', { type: 'url', placeholder: 'https://www.dc-neuwerk.de/dcn-scorer/api/ergebnis.php', value: s.homepage.url });
+  const hpKey = h('input', { type: 'password', placeholder: 'Schlüssel aus config.php', value: s.homepage.key, autocomplete: 'off' });
+  const hpStatus = h('div', { class: 'remote-info', id: 'upload-status' });
+  const readHp = () => ({ ...s.homepage, url: hpUrl.value.trim(), key: hpKey.value.trim() });
+  if (window.dcn?.upload) window.dcn.upload.status().then((st) => (hpStatus.textContent = uploadStatusText(st)));
+  else hpStatus.textContent = uploadStatusText(null);
+  const hpTest = async () => {
+    if (!window.dcn?.upload) return;
+    hpStatus.textContent = 'Prüfe Verbindung …';
+    const r = await window.dcn.upload.test(readHp());
+    hpStatus.textContent = r.ok ? `✔ ${r.text}` : `✘ ${r.text}`;
+  };
   const rInfo = h('div', { class: 'remote-info' });
   const showRemoteInfo = (res) => rInfo.replaceChildren(...remoteInfoLines(res));
   if (window.dcn?.remote) window.dcn.remote.info().then(showRemoteInfo);
@@ -985,6 +1036,8 @@ function showSettings() {
     s.doubleQueryFrom = Number(dqFrom.value) || 50;
     s.shortLegDarts = Number(shortLeg.value) || 18;
     s.highFinishFrom = Number(hiFin.value) || 100;
+    s.homepage = readHp();
+    const homepageOn = s.homepage.enabled && !settings.homepage.enabled;
     const spectatorChanged = s.spectator.enabled !== settings.spectator.enabled;
     settings = s;
     saveSettings(settings);
@@ -993,6 +1046,8 @@ function showSettings() {
       const res = await window.dcn.remote.enable(settings.remote.enabled, settings.remote.port);
       if (res.error) { toast(`Fernbedienung: ${res.error}`); return showSettings(); }
     }
+    if (homepageOn && session) queueUpload(session);
+    window.dcn?.upload?.flush();
     toast('Einstellungen gespeichert');
     if (session) resumeSession(); else showHome();
   };
@@ -1017,6 +1072,14 @@ function showSettings() {
       h('label', {}, 'Fernbedienung'), h('div', { class: 'checks' },
         toggle(s.remote, 'enabled', 'Eingabe auch per Handy oder anderem Rechner im gleichen WLAN')),
       h('label', {}, 'Port'), rPort,
+      h('label', {}, 'Homepage'), h('div', { class: 'checks' },
+        toggle(s.homepage, 'enabled', 'Ergebnisse nach jedem Spiel an die Homepage übertragen')),
+      h('label', {}, 'Empfänger-Adresse'), hpUrl,
+      h('label', {}, 'Schlüssel'), hpKey,
+      h('label', {}, 'Übertragung'), h('div', {}, hpStatus,
+        window.dcn?.upload ? h('div', { class: 'checks' },
+          h('button', { class: 'btn', onclick: hpTest }, 'Verbindung testen'),
+          h('button', { class: 'btn', onclick: async () => (hpStatus.textContent = uploadStatusText(await window.dcn.upload.flush())) }, 'Jetzt senden')) : null),
       h('label', {}, 'Adresse und PIN'), h('div', {}, rInfo,
         window.dcn?.remote ? h('button', { class: 'btn', onclick: async () => showRemoteInfo(await window.dcn.remote.newPin(settings.remote.port)) }, 'Neue PIN erzeugen') : null)),
     h('div', { class: 'form-actions' },

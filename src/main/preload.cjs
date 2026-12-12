@@ -13,6 +13,13 @@ contextBridge.exposeInMainWorld('dcn', {
     update: (state) => ipcRenderer.send('remote:state', state),
     onCommand: (cb) => ipcRenderer.on('remote:cmd', (_e, cmd) => cb(cmd)),
   },
+  upload: {
+    enqueue: (payload) => ipcRenderer.invoke('upload:enqueue', payload),
+    status: () => ipcRenderer.invoke('upload:status'),
+    flush: () => ipcRenderer.invoke('upload:flush'),
+    test: (cfg) => ipcRenderer.invoke('upload:test', cfg),
+    onStatus: (cb) => ipcRenderer.on('upload:status', (_e, st) => cb(st)),
+  },
   version: ipcRenderer.sendSync('app:version'),
   readXlsx: (bytes) => ipcRenderer.invoke('roster:readXlsx', bytes),
   // Synchron, damit der Stand auf der Platte ist, bevor die nächste Eingabe angenommen wird.

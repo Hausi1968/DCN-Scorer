@@ -20,7 +20,9 @@ Dart-Scorer des 1.DC Neuwerk 1986 e.V. für Vereins- und Ligaspiele. Läuft als 
 - Optionales Zuschauerfenster für 2. Bildschirm oder Beamer
 - Einstellbar, welche Werte am Board und im Zuschauerfenster erscheinen
 
-Noch offen: Spieler- und Vereinsliste mit Abgleich, Übertragung an die Homepage (PHP-Empfänger, MySQL), Joomla-Anzeige, Installer.
+- Übertragung an die Homepage nach jedem beendeten Spiel, mit Warteschlange ohne Internet (PHP-Empfänger, MySQL, Joomla-Anzeige, Admin-Korrekturen; siehe `server/README.md`)
+
+Noch offen: Abgleich der Spieler- und Vereinsliste mit der Homepage.
 
 ## Entwickeln
 
@@ -39,6 +41,7 @@ npm run dist   # Installer für Windows (.exe) und Linux (.AppImage) bauen
 | `src/renderer/` | Oberfläche (Eingabe, Anzeige, Einstellungen, Zuschauerfenster) |
 | `src/main/` | Electron-Hauptprozess und Fenster |
 | `assets/` | Vereinslogo und Überschrift als Grafik |
+| `server/` | Homepage-Teil (PHP + MySQL): Empfänger, Anzeige, Verwaltung |
 | `test/` | Tests (`node --test`) |
 
 Die Schrift Monotype Corsiva wird nicht mitgeliefert; die Überschrift liegt als Grafik in `assets/title.png`.
