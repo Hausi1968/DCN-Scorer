@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'">
+  <title>DCN-Scorer</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <img class="logo" src="../../assets/logo.png" alt="" data-hide-on-error>
+    <img class="title-graphic" src="../../assets/title.png" alt="1.DC Neuwerk 1986 e.V." data-fallback-text>
+    <h1 class="title-text" hidden>1.DC Neuwerk 1986 e.V.</h1>
+    <nav class="topnav">
+      <button data-nav="home">Start</button>
+      <button data-nav="settings">Einstellungen</button>
+    </nav>
+  </header>
+  <main id="view"></main>
+  <div id="modal" class="modal" hidden></div>
+  <div id="toast" class="toast" hidden></div>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

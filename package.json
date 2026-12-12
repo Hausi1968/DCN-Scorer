@@ -1,0 +1,98 @@
+{
+  "name": "dcn-scorer",
+  "version": "0.1.0",
+  "description": "Dart-Scorer des 1.DC Neuwerk 1986 e.V. für Vereins- und Ligaspiele",
+  "type": "module",
+  "main": "src/main/main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test",
+    "dist": "electron-builder --win --linux",
+    "dist:linux": "electron-builder --linux",
+    "dist:win": "electron-builder --win"
+  },
+  "build": {
+    "appId": "de.dc-neuwerk.scorer",
+    "productName": "DCN-Scorer",
+    "copyright": "1. DC Neuwerk 1986 e.V.",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/**/*",
+      "assets/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": "always",
+      "createStartMenuShortcut": true,
+      "shortcutName": "DCN-Scorer",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "artifactName": "DCN-Scorer-Setup-${version}.${ext}",
+      "language": "1031"
+    },
+    "linux": {
+      "target": [
+        {
+          "target": "deb",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png",
+      "category": "Game",
+      "executableName": "dcn-scorer",
+      "synopsis": "Dart-Scorer des 1.DC Neuwerk",
+      "maintainer": "1. DC Neuwerk 1986 e.V.",
+      "desktop": {
+        "entry": {
+          "Name": "DCN-Scorer",
+          "Comment": "Dart-Scorer des 1.DC Neuwerk 1986 e.V."
+        }
+      },
+      "artifactName": "DCN-Scorer-${version}-${arch}.${ext}",
+      "syncDesktopName": true
+    },
+    "deb": {
+      "afterInstall": "build/linux/after-install.sh",
+      "afterRemove": "build/linux/after-remove.sh"
+    }
+  },
+  "devDependencies": {
+    "electron": "^39.2.0",
+    "electron-builder": "^26.0.12"
+  },
+  "dependencies": {
+    "read-excel-file": "^9.3.26"
+  },
+  "author": {
+    "name": "1. DC Neuwerk 1986 e.V.",
+    "email": "scorer@dc-neuwerk.de"
+  },
+  "homepage": "https://www.dc-neuwerk.de",
+  "desktopName": "dcn-scorer.desktop"
+}

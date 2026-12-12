@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'">
+  <title>DCN-Scorer – Zuschauer</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="spectator.css">
+</head>
+<body class="spectator">
+  <header class="topbar">
+    <img class="logo" src="../../assets/logo.png" alt="" data-hide-on-error>
+    <img class="title-graphic" src="../../assets/title.png" alt="1.DC Neuwerk 1986 e.V." data-fallback-text>
+    <h1 class="title-text" hidden>1.DC Neuwerk 1986 e.V.</h1>
+    <div class="sp-match" id="sp-match"></div>
+  </header>
+  <main id="sp-view" class="sp-view"></main>
+  <script type="module" src="spectator.js"></script>
+</body>
+</html>
