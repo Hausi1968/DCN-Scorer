@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildUploadPayload, payloadFingerprint } from '../src/core/upload.js';
+import { buildUploadPayload, payloadFingerprint, teamFromRoster } from '../src/core/upload.js';
 import { createTeamMatch, startTeamGame, updateTeamGame, TEMPLATES } from '../src/core/team-match.js';
 import { createGame, addVisit, computeState } from '../src/core/x01.js';
 import { createUploader } from '../src/main/uploader.js';
@@ -105,4 +105,20 @@ test('Warteschlange: abgelehnte Daten blockieren nicht die übrigen', async () =
   assert.equal(st.pending, 0);
   assert.ok(store.load('upload-queue').failed.kaputt);
   up.stop();
+});
+
+test('Klasse ohne Spielplan: aus der Mannschaft der eingesetzten Spieler', () => {
+  let m = createTeamMatch({ template: TEMPLATES.dkv, home: { club: 'Gast' }, away: { club: '1.DC Neuwerk 1986 e.V.' } });
+  m = startTeamGame(m, 0, { homePlayers: ['X'], awayPlayers: ['Anna'], bullWinner: 0 });
+  m = updateTeamGame(m, 0, play(m.games[0].game, 1));
+  const roster = { players: [
+    { name: 'Anna', club: '1.DC Neuwerk 1986 e.V.', team: 'E1' },
+    { name: 'X', club: 'Gast', team: 'E2' },
+    { name: 'Anna', club: 'Anderer', team: 'A1' },
+  ] };
+  const p = buildUploadPayload({ id: '2026-12-11T19-00-00-000Z-liga', kind: 'match', fixture: null, match: m },
+    { teamOf: (club, names) => teamFromRoster(roster, club, names) });
+  assert.equal(p.klasse, 'E1');
+  assert.equal(p.away.team, 'E1');
+  assert.equal(p.home.team, 'E2');
 });
