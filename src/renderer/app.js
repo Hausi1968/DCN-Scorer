@@ -312,8 +312,14 @@ function showGame() {
         ? s.lastVisits.map((v, k) => h('span', { class: `lv${v.bust ? ' bust' : ''}${k === s.lastVisits.length - 1 ? ' newest' : ''}` }, v.bust ? `${v.score} ✕` : String(v.score)))
         : h('span', { class: 'lv empty' }, '–')) : null,
     // Statistik als kleine Kacheln: Wert groß, Bezeichnung darunter.
-    s.stats.length ? h('div', { class: 'stat-tiles' }, s.stats.map((st) => h('div', { class: 'tile', title: st.label },
-      h('b', {}, st.value), h('span', {}, SHORT_LABELS[st.key] ?? st.label)))) : null));
+    // Beim Average stehen Leg und Spiel untereinander.
+    s.stats.length ? h('div', { class: 'stat-tiles' }, s.stats.map((st) => st.legValue !== undefined
+      ? h('div', { class: 'tile avg2', title: '3-Dart-Average: oben dieses Leg, unten das ganze Spiel' },
+        h('div', { class: 'avg-row' }, h('span', {}, 'Leg'), h('b', {}, st.legValue)),
+        h('div', { class: 'avg-row' }, h('span', {}, 'Spiel'), h('b', {}, st.value)),
+        h('span', {}, SHORT_LABELS[st.key] ?? st.label))
+      : h('div', { class: 'tile', title: st.label },
+        h('b', {}, st.value), h('span', {}, SHORT_LABELS[st.key] ?? st.label)))) : null));
 
   const starter = board.sides.findIndex((x) => x.starter);
   const swapBtn = board.finished ? null : h('button', {

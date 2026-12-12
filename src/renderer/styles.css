@@ -255,3 +255,9 @@ input.dup { border: 2px solid var(--red) !important; background: #FBECEC; }
 
 /* Versionsnummer auf der Startseite */
 .app-version { text-align: center; color: #777; font-size: 13px; margin-top: 24px; }
+
+/* Average: Leg und Spiel untereinander */
+.stat-tiles .tile.avg2 { padding: 2px 6px; }
+.stat-tiles .tile.avg2 .avg-row { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
+.stat-tiles .tile.avg2 .avg-row span { font-size: 12px; color: var(--muted); }
+.stat-tiles .tile.avg2 .avg-row b { font-size: clamp(14px, 2vh, 17px); }

@@ -23,7 +23,10 @@ export function buildBoard(game, { statKeys = [], checkout = true, lastVisits = 
   const leg = showingPreviousLeg ? prev : current;
   // Geworfene Darts im (angezeigten) Leg je Seite.
   const dartsInLeg = [0, 0];
-  if (leg) for (const v of leg.visits) dartsInLeg[v.side] += v.darts;
+  const pointsInLeg = [0, 0];
+  if (leg) for (const v of leg.visits) { dartsInLeg[v.side] += v.darts; if (!v.bust) pointsInLeg[v.side] += v.score; }
+  // 3-Dart-Average nur für das (angezeigte) Leg; null, solange in diesem Leg noch nicht geworfen wurde.
+  const legAverage = (i) => (dartsInLeg[i] ? Math.round((pointsInLeg[i] / dartsInLeg[i]) * 300) / 100 : null);
   const sides = game.sides.map((side, i) => ({
     name: side.name,
     players: side.players,
@@ -42,7 +45,10 @@ export function buildBoard(game, { statKeys = [], checkout = true, lastVisits = 
     starter: state.currentLeg ? state.currentLeg.starter === i : false,
     checkout:
       checkout && state.remaining && cfg.doubleOut ? suggestCheckout(state.remaining[i]) : null,
-    stats: statKeys.map((k) => ({ key: k, label: STAT_LABELS[k], value: formatStat(k, stats.sides[i][k]) })),
+    stats: statKeys.map((k) => ({
+      key: k, label: STAT_LABELS[k], value: formatStat(k, stats.sides[i][k]),
+      ...(k === 'average' ? { legValue: formatStat(k, legAverage(i)) } : {}),
+    })),
   }));
   return {
     sides,

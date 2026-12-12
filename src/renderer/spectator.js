@@ -35,7 +35,9 @@ function render(s) {
     h('div', 'sp-remaining', side.remaining ?? (s.winner === i ? 'Sieg' : '')),
     h('div', 'sp-legs', `${s.showSets ? `Sets ${side.sets} · ` : ''}Legs ${side.legs} · Darts ${side.darts}`),
     h('div', 'sp-checkout', side.checkout ? side.checkout.join('  ') : ''),
-    side.stats.length ? h('dl', 'sp-stats', side.stats.map((st) => [h('dt', '', st.label), h('dd', '', st.value)])) : null));
+    side.stats.length ? h('dl', 'sp-stats', side.stats.map((st) => st.legValue !== undefined
+      ? [h('dt', '', `${st.label} (Leg)`), h('dd', '', st.legValue), h('dt', '', `${st.label} (Spiel)`), h('dd', '', st.value)]
+      : [h('dt', '', st.label), h('dd', '', st.value)])) : null));
   const last = s.legVisits.slice(-6).map((v) => `${v.player}: ${v.bust ? 'überworfen' : v.score}`).join(' · ');
   const parts = [
     h('div', 'sp-format', h('span', '', s.format), h('span', '', s.finished ? 'Spiel beendet' : `Leg ${s.legNumber}`)),
