@@ -8,6 +8,7 @@ import { gameHighlights } from './highlights.js';
 import { teamMatchResult } from './team-match.js';
 
 export const PAYLOAD_VERSION = 1;
+export const OWN_CLUB = '1.DC Neuwerk 1986 e.V.';
 
 function gameSummary(game, label, type, opts) {
   const s = computeState(game);
@@ -91,12 +92,17 @@ export function buildUploadPayload(session, opts = {}) {
       legs[0] += g.home.legs;
       legs[1] += g.away.legs;
     }
+    // Die Klasse (z. B. C2/E1) gehört zur eigenen Mannschaft – die kann auch Gast sein.
+    const klasse = session.fixture?.team || null;
+    const norm = (c) => String(c ?? '').toLowerCase().replace(/\s+/g, ' ').trim();
+    const ownAway = klasse && norm(m.away.club) === norm(opts.ownClub ?? OWN_CLUB) && norm(m.home.club) !== norm(m.away.club);
     return {
       ...base,
       template: m.template.id,
       fixture: session.fixture ?? null,
-      home: { club: m.home.club, team: session.fixture?.team ?? null },
-      away: { club: m.away.club, team: null },
+      klasse,
+      home: { club: m.home.club, team: ownAway ? null : klasse },
+      away: { club: m.away.club, team: ownAway ? klasse : null },
       gamesTotal: m.games.length,
       finished: r.finished,
       result: r.finished ? r.result : null,

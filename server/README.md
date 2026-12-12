@@ -6,6 +6,7 @@ Der Ordner `dcn-scorer/` kommt auf den Webspace (PHP 8.x + MySQL). Er enthält:
 | --- | --- |
 | `api/ergebnis.php` | Empfänger: Der Scorer schickt hierher nach jedem beendeten Spiel das Ergebnis |
 | `anzeige.php` | Ergebnisliste und Einzelansicht zum Einbinden in Joomla (`?format=json` liefert die Daten für andere Programme, z. B. später die Vereins-App) |
+| `mini.php` | Kleine Anzeige für die rechte Navigation: Heim / Stand / Gast, Klick öffnet das Spiel |
 | `admin/` | Verwaltung: Admins melden sich an, korrigieren Ergebnisse, blenden aus, löschen, legen weitere Admins an |
 | `install.php` | Einmalige Einrichtung (Tabellen + erster Admin), danach löschen |
 | `config.sample.php` | Vorlage für `config.php` (Datenbank-Zugang, Schlüssel) |
@@ -28,6 +29,20 @@ Ein Modul „Eigener Inhalt“ (Custom HTML) oder einen Beitrag anlegen und einf
 ```
 
 Nur eine Mannschaft: `anzeige.php?mannschaft=C2`.
+
+Beide Anzeigen holen sich alle 20 Sekunden selbst neue Daten, ohne dass die Seite neu lädt.
+
+### Kleine Anzeige rechts in der Navigation
+
+Modul „Eigener Inhalt“ an die rechte Position setzen und einfügen:
+
+```html
+<iframe src="/dcn-scorer/mini.php" style="width:100%;height:115px;border:0" title="Aktuelles Ergebnis"></iframe>
+```
+
+Sie zeigt die laufende Begegnung (sonst die letzte). Nur eine Mannschaft: `mini.php?mannschaft=C2`.
+Ein Klick öffnet die große Anzeige dieses Spiels. Soll sie stattdessen auf einer Joomla-Seite aufgehen,
+deren Adresse anhängen: `mini.php?ziel=/ergebnisse` (die Seite muss die große Anzeige enthalten).
 
 ## Wie die Übertragung abläuft
 

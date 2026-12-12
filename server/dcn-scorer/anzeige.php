@@ -5,6 +5,7 @@
 //   anzeige.php?mannschaft=C2   → nur eine Mannschaft
 //   anzeige.php?id=…            → eine Begegnung mit allen Spielen
 //   …&format=json               → Daten für andere Programme (z. B. Vereins-App)
+// Die Seite holt sich alle 20 Sekunden selbst neue Daten, ohne neu zu laden.
 declare(strict_types=1);
 require __DIR__ . '/lib.php';
 
@@ -58,9 +59,8 @@ function side_name(array $m, string $side): string {
     return trim($club . ($team ? " ($team)" : ''));
 }
 $self = strtok($_SERVER['REQUEST_URI'] ?? 'anzeige.php', '?');
-?><!DOCTYPE html>
-<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ergebnisse</title><link rel="stylesheet" href="style.css"></head><body>
+ob_start();
+?>
 <?php if ($id !== null): ?>
   <p><a href="<?= e($self) ?>">← alle Ergebnisse</a></p>
   <?php if (!$match): ?><p>Ergebnis nicht gefunden.</p><?php else: ?>
@@ -120,5 +120,17 @@ $self = strtok($_SERVER['REQUEST_URI'] ?? 'anzeige.php', '?');
         <td class="num"><?= (int)$m['legs_home'] ?> : <?= (int)$m['legs_away'] ?></td></tr>
     <?php endforeach; ?>
   </table>
-<?php endif; ?>
+<?php endif;
+$inhalt = ob_get_clean();
+header('Cache-Control: no-store');
+if (isset($_GET['teil'])) { echo $inhalt; exit; } // nur der Inhalt, für die automatische Aktualisierung
+?><!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ergebnisse</title><link rel="stylesheet" href="style.css"></head><body>
+<?php if ($id === null): ?><script>
+// Eingebettet in eine Joomla-Seite, deren Adresse ?id=… trägt (Link aus der kleinen Anzeige): dieses Spiel zeigen.
+try { var pid = new URLSearchParams(window.parent.location.search).get('id'); if (window.parent !== window && pid) location.replace('?id=' + encodeURIComponent(pid)); } catch (e) {}
+</script><?php endif; ?>
+<div id="inhalt"><?= $inhalt ?></div>
+<script src="aktualisieren.js" data-ziel="inhalt" data-sekunden="20"></script>
 </body></html>
