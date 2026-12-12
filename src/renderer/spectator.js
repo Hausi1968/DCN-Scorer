@@ -45,7 +45,27 @@ function render(s) {
   ];
   if (last) parts.push(h('div', 'sp-history', last));
   view.replaceChildren(...parts);
+  fit();
 }
+
+/** Inhalt so weit verkleinern, dass alles ohne Scrollen ins Fenster passt (auch nach Größenänderung). */
+const root = document.documentElement;
+const overflows = () => {
+  const els = [root, view, ...view.querySelectorAll('.sp-side, .sp-sides, .sp-history')];
+  return els.some((el) => el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1);
+};
+function fit() {
+  const vh = window.innerHeight / 100;
+  let k = 1;
+  root.style.setProperty('--u', `${vh}px`);
+  // Schrittweise verkleinern; Untergrenze, damit es lesbar bleibt.
+  while (overflows() && k > 0.3) {
+    k -= 0.04;
+    root.style.setProperty('--u', `${(vh * k).toFixed(2)}px`);
+  }
+}
+let resizeTimer = null;
+window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(fit, 50); });
 
 render(null);
 window.dcn?.onSpectatorState(render);
