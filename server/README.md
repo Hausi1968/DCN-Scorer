@@ -41,7 +41,7 @@ Modul „Eigener Inhalt“ an die rechte Position setzen und einfügen:
 ```
 
 Sie zeigt die laufende Begegnung (sonst die letzte). Nur eine Mannschaft: `mini.php?mannschaft=C2`.
-Ein Klick öffnet die große Anzeige dieses Spiels. Soll sie stattdessen auf einer Joomla-Seite aufgehen,
+Die Höhe passt sich selbst an, lange Vereinsnamen werden umgebrochen. Ein Klick öffnet die große Anzeige dieses Spiels. Soll sie stattdessen auf einer Joomla-Seite aufgehen,
 deren Adresse anhängen: `mini.php?ziel=/ergebnisse` (die Seite muss die große Anzeige enthalten).
 
 ## Wie die Übertragung abläuft

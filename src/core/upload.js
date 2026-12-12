@@ -92,17 +92,28 @@ export function buildUploadPayload(session, opts = {}) {
       legs[0] += g.home.legs;
       legs[1] += g.away.legs;
     }
-    // Die Klasse (z. B. C2/E1) gehört zur eigenen Mannschaft – die kann auch Gast sein.
-    const klasse = session.fixture?.team || null;
+    // Klasse = Mannschaft (z. B. C2/E1) der eigenen Seite – die kann auch Gast sein.
+    // Zuerst aus dem Spielplan, sonst aus der Spielerliste (Spalte Mannschaft der eingesetzten Spieler).
     const norm = (c) => String(c ?? '').toLowerCase().replace(/\s+/g, ' ').trim();
-    const ownAway = klasse && norm(m.away.club) === norm(opts.ownClub ?? OWN_CLUB) && norm(m.home.club) !== norm(m.away.club);
+    const own = norm(opts.ownClub ?? OWN_CLUB);
+    const ownSide = norm(m.away.club) === own && norm(m.home.club) !== own ? 1 : 0;
+    const used = [new Set(), new Set()];
+    for (const slot of m.games) {
+      for (const n of slot.homePlayers ?? []) if (n) used[0].add(n);
+      for (const n of slot.awayPlayers ?? []) if (n) used[1].add(n);
+    }
+    const teams = [0, 1].map((i) => {
+      if (i === ownSide && session.fixture?.team) return session.fixture.team;
+      return opts.teamOf ? opts.teamOf(i === 0 ? m.home.club : m.away.club, [...used[i]]) || null : null;
+    });
+    const klasse = teams[ownSide];
     return {
       ...base,
       template: m.template.id,
       fixture: session.fixture ?? null,
       klasse,
-      home: { club: m.home.club, team: ownAway ? null : klasse },
-      away: { club: m.away.club, team: ownAway ? klasse : null },
+      home: { club: m.home.club, team: teams[0] },
+      away: { club: m.away.club, team: teams[1] },
       gamesTotal: m.games.length,
       finished: r.finished,
       result: r.finished ? r.result : null,
@@ -112,6 +123,21 @@ export function buildUploadPayload(session, opts = {}) {
     };
   }
   return null;
+}
+
+/**
+ * Mannschaft eines Vereins aus der Spielerliste: die häufigste Mannschaft der eingesetzten Spieler.
+ * roster: { players: [{ name, club, team }] }
+ */
+export function teamFromRoster(roster, club, names) {
+  const key = (x) => String(x ?? '').toLowerCase().replace(/\s+/g, ' ').trim();
+  const wanted = new Set(names.map(key));
+  const count = new Map();
+  for (const p of roster?.players ?? []) {
+    if (!p.team || key(p.club) !== key(club) || !wanted.has(key(p.name))) continue;
+    count.set(p.team, (count.get(p.team) ?? 0) + 1);
+  }
+  return [...count].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
 }
 
 /** Spiel-ID beginnt mit dem Zeitpunkt, z. B. 2026-12-11T15-02-00-123Z-liga */

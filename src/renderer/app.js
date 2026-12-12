@@ -7,7 +7,7 @@ import { TEMPLATES, createTeamMatch, startTeamGame, updateTeamGame, teamMatchRes
 import { loadSettings, saveSettings } from './settings.js';
 import { buildBoard, legSummary, describeFormat, formatStat } from './board-model.js';
 import * as storage from './storage.js';
-import { buildUploadPayload, payloadFingerprint } from '../core/upload.js';
+import { buildUploadPayload, payloadFingerprint, teamFromRoster } from '../core/upload.js';
 import { saveFixture, deleteFixture, upcoming, formatDate } from '../core/fixtures.js';
 import { parseRosterRows, parseCsv, mergeRoster, emptyRoster, playersOfClub } from '../core/roster.js';
 
@@ -82,7 +82,7 @@ const uploadedFp = new Map(); // Spiel-ID -> zuletzt vorgemerkter Stand
 function queueUpload(s) {
   if (!settings.homepage.enabled || !window.dcn?.upload) return;
   try {
-    const payload = buildUploadPayload(s, { shortLegDarts: settings.shortLegDarts, highFinishFrom: settings.highFinishFrom, scorer: `DCN-Scorer ${window.dcn.version ?? ''}`.trim() });
+    const payload = buildUploadPayload(s, { shortLegDarts: settings.shortLegDarts, highFinishFrom: settings.highFinishFrom, scorer: `DCN-Scorer ${window.dcn.version ?? ''}`.trim(), teamOf: (club, names) => teamFromRoster(loadRoster(), club, names) });
     const fp = payloadFingerprint(payload);
     if (!fp || uploadedFp.get(s.id) === fp) return;
     uploadedFp.set(s.id, fp);
