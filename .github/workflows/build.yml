@@ -25,18 +25,25 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
       - run: npm ci
       - run: npm test
-      # Jeder Build bekommt eine eigene Versionsnummer (z. B. 0.2.15), sichtbar im Installer-Namen und auf der Startseite.
-      - run: npm version 0.2.${{ github.run_number }} --no-git-tag-version --allow-same-version
+      # Versionsnummer = Zahl der Git-Commits (z. B. 0.2.36) – dieselbe Nummer zeigt auch der Start aus dem Quellcode (Mac).
+      - name: Versionsnummer setzen
+        shell: bash
+        run: |
+          V="0.2.$(git rev-list --count HEAD)"
+          echo "V=$V" >> "$GITHUB_ENV"
+          npm version "$V" --no-git-tag-version --allow-same-version
       - run: npx electron-builder ${{ matrix.target }} --publish never
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.name }}-0.2.${{ github.run_number }}
+          name: ${{ matrix.name }}-${{ env.V }}
           path: ${{ matrix.files }}
           if-no-files-found: error
           retention-days: 30
