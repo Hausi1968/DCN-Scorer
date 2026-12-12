@@ -1,0 +1,5 @@
+# config.php und lib.php dürfen nie direkt aufgerufen werden
+<FilesMatch "^(config|config\.sample|lib)\.php$">
+  Require all denied
+</FilesMatch>
+Options -Indexes
