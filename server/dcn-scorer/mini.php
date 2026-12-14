@@ -1,9 +1,9 @@
 <?php
 // Kleine Anzeige für die rechte Navigation in Joomla (als iframe):
 //   Spieltag + Klasse / Heim-Mannschaft / Stand / Gast – Klick öffnet die Anzeige dieses Spiels.
-//   mini.php                → laufende Begegnung, sonst die letzte
+//   mini.php                → laufende Begegnung, sonst „Aktuell kein Ligaspiel im Gange“
 //   mini.php?mannschaft=C2  → nur diese Mannschaft
-//   mini.php?ohne_letztes=1 → ohne laufendes Spiel nur den Hinweis zeigen (kein letztes Ergebnis)
+//   mini.php?mit_letztem=1  → ohne laufendes Spiel unter dem Hinweis das letzte Spiel zeigen
 //   mini.php?ziel=…         → Adresse der Joomla-Seite mit der großen Anzeige (sonst anzeige.php)
 // Aktualisiert sich alle 20 Sekunden selbst.
 declare(strict_types=1);
@@ -19,7 +19,7 @@ $q = $db->prepare("SELECT * FROM dcn_matches WHERE $where AND finished = 0 AND r
 $q->execute([...$args, gmdate('Y-m-d H:i:s', time() - 12 * 3600)]);
 $m = $q->fetch();
 $live = (bool)$m;
-if (!$m && empty($_GET['ohne_letztes'])) {
+if (!$m && !empty($_GET['mit_letztem'])) {
     $q = $db->prepare("SELECT * FROM dcn_matches WHERE $where ORDER BY played_at DESC LIMIT 1");
     $q->execute($args);
     $m = $q->fetch();
@@ -40,7 +40,7 @@ if ($m):
   <a href="<?= e($href) ?>" target="_top">
     <div class="zeile kopf"><?= $live ? '' : 'Letztes Spiel · ' ?>Spieltag <?= e($tag) ?><?= $klasse ? ' · Klasse ' . e($klasse) : '' ?></div>
     <div class="zeile<?= $m['result'] === 'home' ? ' sieg' : '' ?>"><?= e($name('home')) ?></div>
-    <div class="zeile stand"><?= (int)$m['points_home'] ?> : <?= (int)$m['points_away'] ?><?= $m['finished'] ? '' : ' <span class="live">live</span>' ?></div>
+    <div class="zeile stand"><?= (int)$m['points_home'] ?> : <?= (int)$m['points_away'] ?><?= $live ? ' <span class="live">live</span>' : '' ?></div>
     <div class="zeile<?= $m['result'] === 'away' ? ' sieg' : '' ?>"><?= e($name('away')) ?></div>
   </a>
 <?php endif;
