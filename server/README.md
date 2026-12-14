@@ -40,7 +40,7 @@ Modul „Eigener Inhalt“ an die rechte Position setzen und einfügen:
 <iframe src="/dcn-scorer/mini.php" style="width:100%;height:115px;border:0" title="Aktuelles Ergebnis"></iframe>
 ```
 
-Sie zeigt die laufende Begegnung (sonst die letzte). Nur eine Mannschaft: `mini.php?mannschaft=C2`.
+Sie zeigt die laufende Begegnung. Läuft keine, steht dort „Aktuell kein Ligaspiel im Gange“ und darunter das letzte Spiel (nur der Hinweis: `mini.php?ohne_letztes=1`). Nur eine Mannschaft: `mini.php?mannschaft=C2`.
 Die Höhe passt sich selbst an, lange Vereinsnamen werden umgebrochen. Ein Klick öffnet die große Anzeige dieses Spiels. Soll sie stattdessen auf einer Joomla-Seite aufgehen,
 deren Adresse anhängen: `mini.php?ziel=/ergebnisse` (die Seite muss die große Anzeige enthalten).
 
