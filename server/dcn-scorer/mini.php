@@ -3,6 +3,7 @@
 //   Spieltag + Klasse / Heim-Mannschaft / Stand / Gast – Klick öffnet die Anzeige dieses Spiels.
 //   mini.php                → laufende Begegnung, sonst die letzte
 //   mini.php?mannschaft=C2  → nur diese Mannschaft
+//   mini.php?ohne_letztes=1 → ohne laufendes Spiel nur den Hinweis zeigen (kein letztes Ergebnis)
 //   mini.php?ziel=…         → Adresse der Joomla-Seite mit der großen Anzeige (sonst anzeige.php)
 // Aktualisiert sich alle 20 Sekunden selbst.
 declare(strict_types=1);
@@ -17,7 +18,8 @@ $args = $team ? [$team, $team] : [];
 $q = $db->prepare("SELECT * FROM dcn_matches WHERE $where AND finished = 0 AND received_at >= ? ORDER BY received_at DESC LIMIT 1");
 $q->execute([...$args, gmdate('Y-m-d H:i:s', time() - 12 * 3600)]);
 $m = $q->fetch();
-if (!$m) {
+$live = (bool)$m;
+if (!$m && empty($_GET['ohne_letztes'])) {
     $q = $db->prepare("SELECT * FROM dcn_matches WHERE $where ORDER BY played_at DESC LIMIT 1");
     $q->execute($args);
     $m = $q->fetch();
@@ -26,16 +28,17 @@ $ziel = isset($_GET['ziel']) && is_string($_GET['ziel']) && preg_match('~^(https
 $name = fn(string $side) => trim(($m[$side . '_club'] ?? '') . (($m[$side . '_team'] ?? '') ? ' ' . $m[$side . '_team'] : ''));
 
 ob_start();
-if (!$m): ?>
-  <div class="zeile muted">Noch kein Ergebnis</div>
-<?php else:
+if (!$live): ?>
+  <div class="zeile hinweis">Aktuell kein Ligaspiel im Gange</div>
+<?php endif;
+if ($m):
   // Kopfzeile: Spieltag und Klasse (aus dem Spielplan des Scorers)
   $pl = json_decode((string)$m['payload'], true) ?: [];
   $klasse = $pl['klasse'] ?? $pl['fixture']['team'] ?? ($m['home_team'] ?: $m['away_team']);
   $tag = !empty($pl['fixture']['date']) ? date('d.m.Y', strtotime($pl['fixture']['date'])) : dcn_local($m['played_at'], 'd.m.Y');
   $href = $ziel . (str_contains($ziel, '?') ? '&' : '?') . 'id=' . urlencode($m['id']); ?>
   <a href="<?= e($href) ?>" target="_top">
-    <div class="zeile kopf">Spieltag <?= e($tag) ?><?= $klasse ? ' · Klasse ' . e($klasse) : '' ?></div>
+    <div class="zeile kopf"><?= $live ? '' : 'Letztes Spiel · ' ?>Spieltag <?= e($tag) ?><?= $klasse ? ' · Klasse ' . e($klasse) : '' ?></div>
     <div class="zeile<?= $m['result'] === 'home' ? ' sieg' : '' ?>"><?= e($name('home')) ?></div>
     <div class="zeile stand"><?= (int)$m['points_home'] ?> : <?= (int)$m['points_away'] ?><?= $m['finished'] ? '' : ' <span class="live">live</span>' ?></div>
     <div class="zeile<?= $m['result'] === 'away' ? ' sieg' : '' ?>"><?= e($name('away')) ?></div>
@@ -55,6 +58,7 @@ if (isset($_GET['teil'])) { echo $inhalt; exit; }
   .sieg { color: #008511; font-weight: bold; }
   .live { font-size: 11px; font-weight: normal; color: #fff; background: #711410; padding: 1px 5px; border-radius: 3px; vertical-align: middle; }
   .kopf { font-size: 12px; color: #6c757d; }
+  .hinweis { font-weight: bold; color: #83242B; padding-bottom: 4px; }
   .muted { color: #6c757d; }
 </style></head><body>
 <div id="inhalt"><?= $inhalt ?></div>
