@@ -65,10 +65,22 @@ if (isset($_GET['teil'])) { echo $inhalt; exit; }
 <script src="aktualisieren.js" data-ziel="inhalt" data-sekunden="20"></script>
 <script>
 // Höhe des iframes in Joomla an den Inhalt anpassen (gleiche Domain), damit nichts abgeschnitten wird.
+// Gemessen wird nur der Inhalt selbst, nie die Fensterhöhe – sonst wächst das iframe immer weiter.
 (function () {
-  function fit() { try { var f = window.frameElement; if (f) f.style.height = (document.documentElement.scrollHeight + 2) + 'px'; } catch (e) {} }
-  fit(); window.addEventListener('resize', fit);
-  new MutationObserver(fit).observe(document.getElementById('inhalt'), { childList: true, subtree: true });
+  var box = document.getElementById('inhalt');
+  var last = 0;
+  function fit() {
+    try {
+      var f = window.frameElement;
+      if (!f) return;
+      var cs = getComputedStyle(document.body);
+      var h = Math.ceil(box.getBoundingClientRect().height + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom));
+      if (h !== last) { last = h; f.style.height = h + 'px'; }
+    } catch (e) {}
+  }
+  fit();
+  if (window.ResizeObserver) new ResizeObserver(fit).observe(box);
+  else new MutationObserver(fit).observe(box, { childList: true, subtree: true });
 })();
 </script>
 </body></html>
